@@ -33,6 +33,15 @@ export class FileRepository extends MemoryRepository {
     }
   }
 
+  override async healthCheck() {
+    try {
+      await this.tx(() => undefined, false);
+      return { ok: true, detail: `local file ${this.file}` };
+    } catch (e) {
+      return { ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   private load(): StoreData {
     if (!existsSync(this.file)) return emptyData();
     try {

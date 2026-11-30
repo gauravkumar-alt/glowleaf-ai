@@ -19,6 +19,9 @@ export interface ServiceOptions {
   now?: () => string;
 }
 
+const SEND_LEASE_MS = 2 * 60_000;
+const MAX_SEND_ATTEMPTS = 3;
+
 export class NotFoundError extends Error {
   constructor(what: string) {
     super(`${what} not found`);
@@ -223,31 +226,44 @@ export class CampaignService {
 
   // ---------------------------------------------------------------- outbox
 
-  /** Delivers every PENDING outbox entry. Serialised so two calls can't send the same email. */
+  /**
+   * Delivers ready outbox emails. Each batch is *claimed* in storage first, so concurrent calls —
+   * in this process or on other server instances — never send the same email twice.
+   */
   async dispatchOutbox(): Promise<{ sent: number; failed: number }> {
     const run = this.dispatching.then(async () => {
       let sent = 0;
       let failed = 0;
-      for (const entry of await this.repo.listOutbox({ status: "PENDING" })) {
-        try {
-          const { providerId } = await this.mailer.send(entry.email);
-          await this.repo.updateOutbox({ ...entry, status: "SENT", attempts: entry.attempts + 1, sentAt: this.now(), providerId, lastError: null });
-          sent++;
-        } catch (e) {
-          const attempts = entry.attempts + 1;
-          await this.repo.updateOutbox({
-            ...entry,
-            attempts,
-            status: attempts >= 3 ? "FAILED" : "PENDING",
-            lastError: e instanceof Error ? e.message : String(e),
-          });
-          failed++;
+      for (let round = 0; round < 20; round++) {
+        const batch = await this.repo.claimOutbox(25, SEND_LEASE_MS, this.now());
+        if (batch.length === 0) break;
+        for (const entry of batch) {
+          try {
+            const { providerId } = await this.mailer.send(entry.email);
+            await this.repo.updateOutbox({ ...entry, status: "SENT", attempts: entry.attempts + 1, sentAt: this.now(), providerId, lastError: null, claimedUntil: null });
+            sent++;
+          } catch (e) {
+            const attempts = entry.attempts + 1;
+            await this.repo.updateOutbox({
+              ...entry,
+              attempts,
+              status: attempts >= MAX_SEND_ATTEMPTS ? "FAILED" : "PENDING",
+              lastError: e instanceof Error ? e.message : String(e),
+              claimedUntil: null,
+            });
+            failed++;
+          }
         }
+        if (failed) break; // leave remaining retries for the next dispatch instead of hammering a failing provider
       }
       return { sent, failed };
     });
     this.dispatching = run.catch(() => undefined);
     return run;
+  }
+
+  async storageHealth() {
+    return this.repo.healthCheck();
   }
 
   // ---------------------------------------------------------------- internals

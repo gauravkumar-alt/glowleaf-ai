@@ -105,6 +105,26 @@ export class MemoryRepository implements Repository {
     }, true);
   }
 
+  claimOutbox(limit: number, leaseMs: number, now: string) {
+    return this.tx((d) => {
+      const t = Date.parse(now);
+      const until = new Date(t + leaseMs).toISOString();
+      const ready = d.outbox.filter(
+        (o) => o.status === "PENDING" || (o.status === "SENDING" && o.claimedUntil != null && Date.parse(o.claimedUntil) < t),
+      );
+      const claimed = ready.slice(0, limit);
+      for (const o of claimed) {
+        o.status = "SENDING";
+        o.claimedUntil = until;
+      }
+      return clone(claimed);
+    }, true);
+  }
+
+  async healthCheck() {
+    return { ok: true, detail: "in-memory" };
+  }
+
   reset() {
     return this.tx((d) => {
       Object.assign(d, emptyData());

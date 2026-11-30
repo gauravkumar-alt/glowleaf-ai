@@ -1,9 +1,11 @@
 /** Builds the single CampaignService instance for this server process from config. */
 import path from "node:path";
-import { loadConfig } from "@/lib/config";
+import { loadConfig, supabaseSecretKey } from "@/lib/config";
 import { SimulatedInterpreter, SimulatedMailer } from "./adapters";
 import { CampaignService } from "./service";
 import { FileRepository } from "./store/file-store";
+import { SupabaseRepository } from "./store/supabase-store";
+import type { Repository } from "./store/types";
 
 const KEY = Symbol.for("glowleaf.service");
 type G = typeof globalThis & { [KEY]?: CampaignService };
@@ -13,8 +15,7 @@ export function getService(): CampaignService {
   if (g[KEY]) return g[KEY];
 
   const config = loadConfig();
-  const dataDir = process.env.DATA_DIR || path.join(process.cwd(), "data");
-  const repo = new FileRepository(path.join(dataDir, "glowleaf-store.json"));
+  const repo = makeRepository(config.storage.mode);
   const hours = Number(process.env.FOLLOW_UP_HOURS ?? 72);
 
   g[KEY] = new CampaignService(repo, new SimulatedMailer(), new SimulatedInterpreter(), {
@@ -23,6 +24,15 @@ export function getService(): CampaignService {
     allowInjectedInterpretation: config.forceSimulation,
   });
   return g[KEY];
+}
+
+function makeRepository(mode: "supabase" | "local-file"): Repository {
+  if (mode === "supabase") {
+    return new SupabaseRepository(process.env.SUPABASE_URL!.trim(), supabaseSecretKey()!);
+  }
+  // Local file. On Vercel only /tmp is writable and it is wiped regularly — fine for a demo, use Supabase for real data.
+  const dataDir = process.env.DATA_DIR || (process.env.VERCEL ? "/tmp/glowleaf" : path.join(process.cwd(), "data"));
+  return new FileRepository(path.join(dataDir, "glowleaf-store.json"));
 }
 
 export function isSimulation() {

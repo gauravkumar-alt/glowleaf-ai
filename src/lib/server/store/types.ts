@@ -13,7 +13,7 @@ export interface StoredCampaign {
   summarySentAt: string | null;
 }
 
-export type OutboxStatus = "PENDING" | "SENT" | "FAILED";
+export type OutboxStatus = "PENDING" | "SENDING" | "SENT" | "FAILED";
 
 /**
  * Transactional outbox: emails are saved together with the state change that produced them,
@@ -30,6 +30,8 @@ export interface OutboxEntry {
   createdAt: string;
   sentAt: string | null;
   providerId: string | null;
+  /** While SENDING: the claim expires at this time so a crashed sender's emails get picked up again. */
+  claimedUntil?: string | null;
 }
 
 export class ConflictError extends Error {
@@ -56,6 +58,14 @@ export interface Repository {
   /** Adds entries whose key is not already present (used for campaign-level emails such as the summary). */
   addOutbox(entries: OutboxEntry[]): Promise<void>;
   updateOutbox(entry: OutboxEntry): Promise<void>;
+  /**
+   * Atomically marks up to `limit` ready emails (PENDING, or SENDING with an expired claim) as SENDING
+   * and returns them. Two concurrent callers never receive the same email.
+   */
+  claimOutbox(limit: number, leaseMs: number, now: string): Promise<OutboxEntry[]>;
+
+  /** Cheap connectivity/schema check for /api/health. */
+  healthCheck(): Promise<{ ok: boolean; detail: string }>;
 
   reset(): Promise<void>;
 }

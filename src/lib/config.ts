@@ -18,6 +18,12 @@ type Env = Record<string, string | undefined>;
 
 const has = (v: string | undefined) => typeof v === "string" && v.trim().length > 0;
 
+/** Supabase now calls the server key a "secret key" (sb_secret_…); older projects call it "service_role". Accept either name. */
+export function supabaseSecretKey(env: Env = process.env): string | null {
+  const v = env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return v ? v : null;
+}
+
 export function loadConfig(env: Env = process.env): AppConfig {
   const forceSimulation = (env.SIMULATION_MODE ?? "true").toLowerCase() !== "false";
 
@@ -26,7 +32,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
     !forceSimulation &&
     has(env.GMAIL_USER) &&
     has(env.GMAIL_APP_PASSWORD);
-  const supabase = has(env.SUPABASE_URL) && has(env.SUPABASE_SERVICE_ROLE_KEY);
+  const supabaseKey = supabaseSecretKey(env);
+  const supabase = has(env.SUPABASE_URL) && supabaseKey !== null;
 
   return {
     forceSimulation,

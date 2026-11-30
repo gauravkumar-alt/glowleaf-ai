@@ -36,3 +36,10 @@ describe("domain constants", () => {
     expect(TERMINAL_STATUSES).toHaveLength(4);
   });
 });
+
+describe("supabase key names", () => {
+  it("accepts the new SUPABASE_SECRET_KEY name as well as SUPABASE_SERVICE_ROLE_KEY", () => {
+    expect(loadConfig({ SUPABASE_URL: "u", SUPABASE_SECRET_KEY: "sb_secret_x" }).storage.mode).toBe("supabase");
+    expect(loadConfig({ SUPABASE_URL: "u", SUPABASE_SECRET_KEY: "  " }).storage.mode).toBe("local-file");
+  });
+});

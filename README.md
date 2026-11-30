@@ -21,9 +21,9 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 |---|---|---|
 | Claude API | Understanding creator replies | `ANTHROPIC_API_KEY` |
 | Gmail | Sending real emails | `GMAIL_USER`, `GMAIL_APP_PASSWORD` |
-| Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` |
+| Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` — step-by-step: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 
-`GET /api/health` shows which integrations are live.
+`GET /api/health` shows which integrations are live; `GET /api/health?deep=1` also tests the storage connection.
 
 ## API (all JSON; errors are `{ "error": { "code", "message" } }`)
 
