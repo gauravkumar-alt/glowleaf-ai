@@ -45,3 +45,6 @@ next-env.d.ts
 
 # local simulation data store
 /data/
+
+# local editor / Claude settings
+/.claude/
