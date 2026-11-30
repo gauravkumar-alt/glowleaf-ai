@@ -55,6 +55,7 @@ export interface Invitation {
 }
 
 export type EmailDirection = "OUTBOUND" | "INBOUND";
+export type EmailAudience = "CREATOR" | "MANAGER";
 export type EmailKind =
   | "INITIAL_OFFER"
   | "COUNTER_AT_MAX"
@@ -62,19 +63,24 @@ export type EmailKind =
   | "CLARIFICATION"
   | "REMINDER"
   | "DECLINE"
-  | "OPT_OUT_ACK"
-  | "ESCALATION_HOLD"
+  | "ESCALATION_HOLD" // neutral "we'll get back to you" to the creator
+  | "ESCALATION" // to the brand manager
   | "CREATOR_REPLY";
 
 export interface EmailMessage {
   id: string;
   direction: EmailDirection;
+  audience: EmailAudience;
   kind: EmailKind;
   from: string;
   to: string;
   subject: string;
   body: string;
   sentAt: string; // ISO timestamp
+  /** Unique key so a retried send can be detected and skipped. Outbound only. */
+  idempotencyKey?: string;
+  /** For inbound replies: the validated AI interpretation the rules engine acted on. */
+  interpretation?: ReplyInterpretation;
 }
 
 /** Structured interpretation of a creator reply (output of the AI step). */
@@ -83,6 +89,35 @@ export interface ReplyInterpretation {
   requested_fee: number | null;
   reason: string;
   confidence: number;
+}
+
+/** Which negotiation rule fired. Numbers match the rules in the brief. */
+export type RuleId =
+  | "R1_INITIAL_OFFER"
+  | "R2_ACCEPT_CONFIRM"
+  | "R3_ACCEPT_REQUESTED_WITHIN_MAX"
+  | "R4_COUNTER_AT_MAX"
+  | "R6_DECLINE_ABOVE_MAX"
+  | "R6_DECLINE_REJECTED"
+  | "R8_ASK_CLARIFICATION"
+  | "R9_DECLINE_STILL_UNCLEAR"
+  | "R10_SEND_REMINDER"
+  | "R11_MARK_NO_RESPONSE"
+  | "R12_OPT_OUT"
+  | "R13_ESCALATE"
+  | "R5_GUARD_ESCALATE"
+  | "IGNORED_TERMINAL"
+  | "IGNORED_DUPLICATE"
+  | "IGNORED_NOT_STARTED"
+  | "IGNORED_ALREADY_STARTED";
+
+export interface Decision {
+  at: string;
+  event: "START" | "REPLY" | "NO_REPLY_TIMEOUT";
+  rule: RuleId;
+  summary: string;
+  intent?: ReplyIntent;
+  requestedFee?: number | null;
 }
 
 export interface StatusChange {
@@ -110,6 +145,7 @@ export interface InvitationRecord {
   escalationReason: string | null;
   messages: EmailMessage[];
   statusHistory: StatusChange[];
+  decisions: Decision[];
   lastActivity: string;
   createdAt: string;
   updatedAt: string;
