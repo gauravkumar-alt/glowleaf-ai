@@ -83,6 +83,7 @@ export function createRecord(campaignId: string, creator: Creator, invitation: I
     lastActivity: "Invitation created",
     createdAt: now,
     updatedAt: now,
+    version: 0,
   };
 }
 

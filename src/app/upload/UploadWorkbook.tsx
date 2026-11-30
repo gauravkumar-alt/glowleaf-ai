@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { Creator, Invitation } from "@/lib/domain/types";
 import type { ValidationIssue } from "@/lib/domain/workbook";
@@ -21,6 +22,35 @@ export function UploadWorkbook() {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState<ValidateResponse | null>(null);
+  const [startKey, setStartKey] = useState<string>("");
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const router = useRouter();
+
+  /** Sends the same file again to /api/campaigns; the server re-validates before any email goes out. */
+  async function start() {
+    if (!file || starting) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      // Same key on every retry of this click, so a double-click or network retry can't start twice.
+      const res = await fetch("/api/campaigns", { method: "POST", body, headers: { "Idempotency-Key": startKey } });
+      const data = await res.json();
+      if (!res.ok) {
+        setStartError(data?.error?.message ?? "Could not start the campaign.");
+        if (data?.validation) setResult({ valid: false, errors: data.validation.errors, warnings: data.validation.warnings });
+        return;
+      }
+      router.push("/simulator");
+      router.refresh();
+    } catch {
+      setStartError("Could not reach the server. It is safe to try again.");
+    } finally {
+      setStarting(false);
+    }
+  }
 
   async function check(f: File) {
     setFile(f);
@@ -31,6 +61,8 @@ export function UploadWorkbook() {
       body.append("file", f);
       const res = await fetch("/api/workbook/validate", { method: "POST", body });
       setResult((await res.json()) as ValidateResponse);
+      setStartKey(crypto.randomUUID());
+      setStartError(null);
     } catch {
       setResult({ valid: false, errors: [{ code: "UNREADABLE_FILE", message: "Could not reach the server. Please try again." }], warnings: [] });
     } finally {
@@ -102,7 +134,9 @@ export function UploadWorkbook() {
       )}
 
       {result && !result.valid && <ErrorPanel fileName={file?.name} result={result} onReset={reset} />}
-      {result && result.valid && <ValidPanel fileName={file?.name} result={result} onReset={reset} />}
+      {result && result.valid && (
+        <ValidPanel fileName={file?.name} result={result} onReset={reset} onStart={start} starting={starting} startError={startError} />
+      )}
     </div>
   );
 }
@@ -148,7 +182,21 @@ function ErrorPanel({ fileName, result, onReset }: { fileName?: string; result: 
   );
 }
 
-function ValidPanel({ fileName, result, onReset }: { fileName?: string; result: ValidateResponse; onReset: () => void }) {
+function ValidPanel({
+  fileName,
+  result,
+  onReset,
+  onStart,
+  starting,
+  startError,
+}: {
+  fileName?: string;
+  result: ValidateResponse;
+  onReset: () => void;
+  onStart: () => void;
+  starting: boolean;
+  startError: string | null;
+}) {
   const creators = result.creators ?? [];
   const invitations = result.invitations ?? [];
   const byId = new Map(creators.map((c) => [c.creatorId, c]));
@@ -178,14 +226,15 @@ function ValidPanel({ fileName, result, onReset }: { fileName?: string; result: 
               Replace file
             </button>
             <button
-              disabled
-              title="Sending invitations is built in Phase 3"
-              className="cursor-not-allowed rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white opacity-50"
+              onClick={onStart}
+              disabled={starting}
+              className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700 disabled:cursor-wait disabled:opacity-60"
             >
-              Start campaign
+              {starting ? "Starting…" : `Start campaign · send ${result.invitations?.length ?? 0} offers`}
             </button>
           </div>
         </div>
+        {startError && <p className="border-t border-rose-100 bg-rose-50 px-5 py-2 text-sm text-rose-800">{startError}</p>}
         {result.warnings.length > 0 && (
           <ul className="border-t border-amber-100 bg-amber-50/60 px-5 py-3 text-sm text-amber-900">
             {result.warnings.map((w, i) => (

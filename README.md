@@ -25,9 +25,31 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 
 `GET /api/health` shows which integrations are live.
 
+## API (all JSON; errors are `{ "error": { "code", "message" } }`)
+
+| Method & path | What it does |
+|---|---|
+| `POST /api/workbook/validate` | Validate a workbook (multipart field `file`). Sends nothing. |
+| `POST /api/campaigns` | Validate + start a campaign and send initial offers. Optional `Idempotency-Key` header (defaults to the file hash). 201 created · 200 already existed · 422 invalid |
+| `GET /api/campaigns/current` | Latest campaign, every invitation record, stats |
+| `GET /api/campaigns/:id` | One campaign |
+| `GET /api/campaigns/:id/invitations/:inviteId` | One invitation record with full history |
+| `POST /api/campaigns/:id/invitations/:inviteId/reply` | `{ "body", "messageId" }` — a creator reply. Repeat `messageId` = ignored. |
+| `POST /api/campaigns/:id/invitations/:inviteId/timeout` | The reply wait passed (reminder once, then NO_RESPONSE) |
+| `POST /api/campaigns/:id/followups` | Process every invitation whose wait expired (for a scheduler) |
+| `GET /api/campaigns/:id/outbox` | Every email produced, with delivery status |
+| `POST /api/campaigns/:id/invitations/:inviteId/simulate` | Simulation only: `{ "action": "ACCEPT" \| ... }` |
+| `POST /api/campaigns/:id/demo` | Simulation only: scripted outcome for every open invitation |
+| `POST /api/simulation/reset` | Simulation only: wipe all data |
+
+In simulation mode the reply endpoint also accepts an `interpretation` object, so automated tests can drive the rules engine directly.
+
+Simulation data lives in `data/glowleaf-store.json` (git-ignored) and survives restarts.
+
 ## Layout
 
 - `src/lib/domain` — framework-free business types and logic (validation, rules engine)
+- `src/lib/server` — campaign service, storage (outbox pattern), adapters for mail and AI
 - `src/lib/config.ts` — decides live vs simulation per integration
 - `src/app` — Next.js pages and API routes
 - `tests/` — Vitest tests

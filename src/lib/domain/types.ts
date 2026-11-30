@@ -149,4 +149,6 @@ export interface InvitationRecord {
   lastActivity: string;
   createdAt: string;
   updatedAt: string;
+  /** Optimistic-concurrency counter, incremented by the store on every save. */
+  version: number;
 }

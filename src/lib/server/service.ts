@@ -1,0 +1,307 @@
+/**
+ * Campaign service: the only place that combines validation, the rules engine,
+ * storage, the AI interpreter and the mailer. API routes are thin wrappers around it.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { createRecord, isFollowUpDue, isTerminal, step, type EngineEvent, type EngineResult } from "@/lib/domain/engine";
+import { DEMO_SCRIPT, simReplyText, type SimAction } from "@/lib/domain/sim-scenarios";
+import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
+import { validateWorkbookBuffer, type WorkbookValidationResult } from "@/lib/domain/workbook";
+import type { Mailer, ReplyInterpreter } from "./adapters";
+import { ConflictError, type OutboxEntry, type Repository, type StoredCampaign } from "./store/types";
+
+export interface ServiceOptions {
+  brandEmail: string;
+  /** How long to wait for a reply before a reminder / NO_RESPONSE. */
+  followUpWaitMs: number;
+  /** Allows callers to pass a ready-made interpretation (automated tests in simulation mode only). */
+  allowInjectedInterpretation: boolean;
+  now?: () => string;
+}
+
+export class NotFoundError extends Error {
+  constructor(what: string) {
+    super(`${what} not found`);
+    this.name = "NotFoundError";
+  }
+}
+
+export interface CampaignView {
+  campaign: StoredCampaign;
+  records: InvitationRecord[];
+  stats: CampaignStats;
+}
+
+export interface CampaignStats {
+  total: number;
+  pending: number;
+  negotiating: number;
+  confirmed: number;
+  declined: number;
+  noResponse: number;
+  escalated: number;
+  resolved: number;
+  completionPct: number;
+  committedSpend: number;
+}
+
+export function computeStats(records: InvitationRecord[]): CampaignStats {
+  const count = (s: InvitationRecord["status"]) => records.filter((r) => r.status === s).length;
+  const resolved = records.filter((r) => isTerminal(r.status)).length;
+  return {
+    total: records.length,
+    pending: count("PENDING"),
+    negotiating: count("NEGOTIATING"),
+    confirmed: count("CONFIRMED"),
+    declined: count("DECLINED"),
+    noResponse: count("NO_RESPONSE"),
+    escalated: count("ESCALATED"),
+    resolved,
+    completionPct: records.length ? Math.round((resolved / records.length) * 100) : 0,
+    committedSpend: records.reduce((s, r) => s + (r.status === "CONFIRMED" ? (r.negotiatedFee ?? 0) : 0), 0),
+  };
+}
+
+export class CampaignService {
+  private readonly now: () => string;
+  private dispatching: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private readonly repo: Repository,
+    private readonly mailer: Mailer,
+    private readonly interpreter: ReplyInterpreter,
+    private readonly opts: ServiceOptions,
+  ) {
+    this.now = opts.now ?? (() => new Date().toISOString());
+  }
+
+  // ---------------------------------------------------------------- start
+
+  /**
+   * Validates the workbook and, only if valid, creates the campaign and sends initial offers.
+   * Idempotent: the same key (default = file hash) returns the existing campaign without re-sending.
+   */
+  async startCampaign(
+    bytes: Uint8Array,
+    idempotencyKey?: string,
+  ): Promise<{ ok: true; created: boolean; campaign: StoredCampaign } | { ok: false; validation: WorkbookValidationResult }> {
+    const validation = validateWorkbookBuffer(bytes);
+    if (!validation.valid) return { ok: false, validation };
+
+    const startKey = idempotencyKey?.trim() || `file:${createHash("sha256").update(bytes).digest("hex")}`;
+    const existing = await this.repo.findCampaignByStartKey(startKey);
+    if (existing) {
+      await this.dispatchOutbox(); // finish any sends a crashed first attempt left behind
+      return { ok: true, created: false, campaign: existing };
+    }
+
+    const now = this.now();
+    const id = `CMP-${createHash("sha256").update(startKey).digest("hex").slice(0, 10).toUpperCase()}`;
+    const creators = new Map(validation.creators.map((c) => [c.creatorId, c]));
+    const records: InvitationRecord[] = [];
+    const outbox: OutboxEntry[] = [];
+    for (const inv of validation.invitations) {
+      const res = step(createRecord(id, creators.get(inv.creatorId)!, inv, now), { type: "START" }, this.ctx(now));
+      records.push(res.record);
+      outbox.push(...res.emails.map((e) => this.toOutbox(id, inv.inviteId, e, now)));
+    }
+    const campaign: StoredCampaign = {
+      id,
+      name: [...new Set(validation.invitations.map((i) => i.campaign))].join(", "),
+      createdAt: now,
+      startKey,
+      inviteIds: validation.invitations.map((i) => i.inviteId),
+      managerEmails: [...new Set(validation.invitations.map((i) => i.managerEmail.toLowerCase()))],
+      status: "ACTIVE",
+      completedAt: null,
+      summarySentAt: null,
+    };
+    try {
+      await this.repo.createCampaign(campaign, records, outbox);
+    } catch (e) {
+      if (e instanceof ConflictError) {
+        const raced = await this.repo.findCampaignByStartKey(startKey);
+        if (raced) return { ok: true, created: false, campaign: raced };
+      }
+      throw e;
+    }
+    await this.dispatchOutbox();
+    return { ok: true, created: true, campaign };
+  }
+
+  // ---------------------------------------------------------------- events
+
+  async handleReply(
+    campaignId: string,
+    inviteId: string,
+    input: { body: string; messageId?: string; interpretation?: unknown },
+  ): Promise<EngineResult> {
+    const body = String(input.body ?? "").slice(0, 20_000);
+    // Without a caller-supplied id every call is treated as a new reply (a creator may legitimately
+    // send the same words twice). Callers that retry must pass a stable messageId to be deduplicated.
+    const messageId = input.messageId?.trim() || `in-${randomUUID()}`;
+
+    return this.applyEvent(campaignId, inviteId, async (record) => {
+      // Skip the AI call entirely for duplicates and finished invitations.
+      const skipAi = record.messages.some((m) => m.id === messageId) || isTerminal(record.status);
+      let interpretation: unknown;
+      if (input.interpretation !== undefined && this.opts.allowInjectedInterpretation) interpretation = input.interpretation;
+      else if (skipAi) interpretation = { intent: "UNCLEAR", requested_fee: null, reason: "Not interpreted (no action possible).", confidence: 1 };
+      else {
+        try {
+          interpretation = await this.interpreter.interpret(body, record);
+        } catch {
+          interpretation = null; // AI failure → engine treats as UNCLEAR
+        }
+      }
+      return { type: "REPLY", messageId, body, interpretation };
+    });
+  }
+
+  async handleTimeout(campaignId: string, inviteId: string): Promise<EngineResult> {
+    return this.applyEvent(campaignId, inviteId, async () => ({ type: "NO_REPLY_TIMEOUT" }));
+  }
+
+  /** Fires NO_REPLY_TIMEOUT for every invitation whose wait period has passed. Safe to call repeatedly (e.g. cron). */
+  async runDueFollowUps(campaignId?: string): Promise<{ processed: string[] }> {
+    const campaign = campaignId ? await this.repo.getCampaign(campaignId) : await this.repo.getLatestCampaign();
+    if (!campaign) return { processed: [] };
+    const now = this.now();
+    const processed: string[] = [];
+    for (const r of await this.repo.listRecords(campaign.id)) {
+      if (isFollowUpDue(r, now, this.opts.followUpWaitMs)) {
+        await this.handleTimeout(campaign.id, r.inviteId);
+        processed.push(r.inviteId);
+      }
+    }
+    return { processed };
+  }
+
+  /** Simulation: plays a scripted creator action against one invitation. */
+  async simulate(campaignId: string, inviteId: string, action: SimAction): Promise<EngineResult> {
+    if (action === "NO_REPLY") return this.handleTimeout(campaignId, inviteId);
+    const record = await this.repo.getRecord(campaignId, inviteId);
+    if (!record) throw new NotFoundError(`Invitation ${inviteId}`);
+    return this.handleReply(campaignId, inviteId, { body: simReplyText(action, record.creator) });
+  }
+
+  /** Simulation: plays the scripted demo across every invitation that is still open. */
+  async runDemo(campaignId: string): Promise<{ steps: number }> {
+    const campaign = await this.requireCampaign(campaignId);
+    let steps = 0;
+    for (const [idx, inviteId] of campaign.inviteIds.entries()) {
+      for (const action of DEMO_SCRIPT[idx % DEMO_SCRIPT.length]) {
+        const r = await this.repo.getRecord(campaignId, inviteId);
+        if (!r || isTerminal(r.status)) break;
+        await this.simulate(campaignId, inviteId, action);
+        steps++;
+      }
+    }
+    return { steps };
+  }
+
+  // ---------------------------------------------------------------- reads
+
+  async getCampaignView(campaignId?: string): Promise<CampaignView | null> {
+    const campaign = campaignId ? await this.repo.getCampaign(campaignId) : await this.repo.getLatestCampaign();
+    if (!campaign) return null;
+    const records = await this.repo.listRecords(campaign.id);
+    return { campaign, records, stats: computeStats(records) };
+  }
+
+  async getRecord(campaignId: string, inviteId: string) {
+    return this.repo.getRecord(campaignId, inviteId);
+  }
+
+  async listOutbox(campaignId?: string) {
+    return this.repo.listOutbox(campaignId ? { campaignId } : {});
+  }
+
+  async reset() {
+    await this.repo.reset();
+  }
+
+  // ---------------------------------------------------------------- outbox
+
+  /** Delivers every PENDING outbox entry. Serialised so two calls can't send the same email. */
+  async dispatchOutbox(): Promise<{ sent: number; failed: number }> {
+    const run = this.dispatching.then(async () => {
+      let sent = 0;
+      let failed = 0;
+      for (const entry of await this.repo.listOutbox({ status: "PENDING" })) {
+        try {
+          const { providerId } = await this.mailer.send(entry.email);
+          await this.repo.updateOutbox({ ...entry, status: "SENT", attempts: entry.attempts + 1, sentAt: this.now(), providerId, lastError: null });
+          sent++;
+        } catch (e) {
+          const attempts = entry.attempts + 1;
+          await this.repo.updateOutbox({
+            ...entry,
+            attempts,
+            status: attempts >= 3 ? "FAILED" : "PENDING",
+            lastError: e instanceof Error ? e.message : String(e),
+          });
+          failed++;
+        }
+      }
+      return { sent, failed };
+    });
+    this.dispatching = run.catch(() => undefined);
+    return run;
+  }
+
+  // ---------------------------------------------------------------- internals
+
+  private ctx(now: string) {
+    return { now, brandEmail: this.opts.brandEmail };
+  }
+
+  private toOutbox(campaignId: string, inviteId: string, email: EmailMessage, now: string): OutboxEntry {
+    return {
+      key: email.idempotencyKey!,
+      campaignId,
+      inviteId,
+      email,
+      status: "PENDING",
+      attempts: 0,
+      lastError: null,
+      createdAt: now,
+      sentAt: null,
+      providerId: null,
+    };
+  }
+
+  private async requireCampaign(id: string) {
+    const c = await this.repo.getCampaign(id);
+    if (!c) throw new NotFoundError(`Campaign ${id}`);
+    return c;
+  }
+
+  /** Load → engine step → save (optimistic version check, retried on conflict) → deliver emails. */
+  private async applyEvent(
+    campaignId: string,
+    inviteId: string,
+    buildEvent: (r: InvitationRecord) => Promise<EngineEvent>,
+  ): Promise<EngineResult> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const record = await this.repo.getRecord(campaignId, inviteId);
+      if (!record) throw new NotFoundError(`Invitation ${inviteId} in campaign ${campaignId}`);
+      const event = await buildEvent(record);
+      const now = this.now();
+      const res = step(record, event, this.ctx(now));
+      try {
+        const saved = await this.repo.saveRecord(
+          res.record,
+          record.version,
+          res.emails.map((e) => this.toOutbox(campaignId, inviteId, e, now)),
+        );
+        await this.dispatchOutbox();
+        return { ...res, record: saved };
+      } catch (e) {
+        if (e instanceof ConflictError && attempt < 2) continue; // someone else updated it; re-run on fresh state
+        throw e;
+      }
+    }
+    throw new ConflictError();
+  }
+}
