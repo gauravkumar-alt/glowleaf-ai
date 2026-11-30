@@ -54,7 +54,7 @@ export function AppShell({ config, children }: { config: AppConfig; children: Re
         </div>
       </aside>
 
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         {simulated && (
           <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-900">
             <span className="mr-2 rounded bg-amber-200/70 px-1.5 py-0.5 font-semibold tracking-wide">SIMULATION MODE</span>
