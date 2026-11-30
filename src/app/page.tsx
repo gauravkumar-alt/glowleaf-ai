@@ -1,84 +1,219 @@
 import Link from "next/link";
+import { StatusBadge } from "@/components/StatusBadge";
+import { budgetSummary, recentActivity, RULE_LABELS } from "@/lib/domain/dashboard";
+import type { InvitationStatus } from "@/lib/domain/types";
+import { inr, relativeTime } from "@/lib/format";
 import { getService } from "@/lib/server/container";
 
 export const dynamic = "force-dynamic";
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+function Card({ title, action, children, className = "" }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-xl border border-stone-200 bg-white ${className}`}>
+      <div className="flex items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
+        <h2 className="text-sm font-semibold text-stone-800">{title}</h2>
+        {action}
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
+  );
+}
 
 export default async function OverviewPage() {
   const view = await getService().getCampaignView();
-  const s = view?.stats;
 
-  const stats = [
-    { label: "Total invitations", value: String(s?.total ?? 0) },
-    { label: "Confirmed", value: String(s?.confirmed ?? 0), tone: "text-leaf-700" },
-    { label: "Declined", value: String(s?.declined ?? 0), tone: "text-rose-700" },
-    { label: "No response", value: String(s?.noResponse ?? 0), tone: "text-stone-600" },
-    { label: "Escalations", value: String(s?.escalated ?? 0), tone: "text-amber-700" },
-    { label: "Completion", value: `${s?.completionPct ?? 0}%` },
+  if (!view) {
+    return (
+      <div className="space-y-8">
+        <header>
+          <h1 className="text-2xl font-semibold tracking-tight text-stone-900">Overview</h1>
+          <p className="mt-1 text-sm text-stone-500">Creator outreach and negotiation across your active campaign.</p>
+        </header>
+        <section className="rounded-xl border border-dashed border-leaf-200 bg-leaf-50/50 px-6 py-16 text-center">
+          <p className="text-base font-medium text-leaf-900">No campaign yet</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-stone-500">
+            Upload a workbook with a Creators sheet and an Invitations sheet. It is validated before any email goes out.
+          </p>
+          <div className="mt-6 flex justify-center gap-2">
+            <Link href="/upload" className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700">
+              Upload campaign
+            </Link>
+            <Link href="/simulator" className="rounded-lg border border-stone-200 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-50">
+              Try the simulator
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  const { campaign, records, stats: s } = view;
+  const budget = budgetSummary(records);
+  const activity = recentActivity(records, 8);
+  const now = Date.now();
+  const attention = records.filter((r) => r.status === "ESCALATED");
+  const inFlight = records.filter((r) => r.status === "NEGOTIATING");
+
+  const kpis: { label: string; value: string; status?: InvitationStatus; tone?: string; sub?: string }[] = [
+    { label: "Total invitations", value: String(s.total), sub: `${s.pending + s.negotiating} open` },
+    { label: "Confirmed", value: String(s.confirmed), status: "CONFIRMED", tone: "text-leaf-700", sub: inr(s.committedSpend) },
+    { label: "Declined", value: String(s.declined), status: "DECLINED", tone: "text-rose-700" },
+    { label: "No response", value: String(s.noResponse), status: "NO_RESPONSE", tone: "text-stone-600" },
+    { label: "Escalations", value: String(s.escalated), status: "ESCALATED", tone: "text-amber-700", sub: s.escalated ? "need a decision" : undefined },
+    { label: "Completion", value: `${s.completionPct}%`, sub: `${s.resolved} of ${s.total} resolved` },
+  ];
+
+  const segments: [InvitationStatus, number, string][] = [
+    ["CONFIRMED", s.confirmed, "bg-leaf-500"],
+    ["ESCALATED", s.escalated, "bg-amber-400"],
+    ["DECLINED", s.declined, "bg-rose-400"],
+    ["NO_RESPONSE", s.noResponse, "bg-stone-300"],
+    ["NEGOTIATING", s.negotiating, "bg-sky-400"],
+    ["PENDING", s.pending, "bg-stone-200"],
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-900">Overview</h1>
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wider text-leaf-700">Overview</p>
+          <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight text-stone-900">{campaign.name}</h1>
           <p className="mt-1 text-sm text-stone-500">
-            {view ? `${view.campaign.name} · started ${new Date(view.campaign.createdAt).toLocaleDateString("en-IN")}` : "Creator outreach and negotiation across your active campaign."}
+            Started {relativeTime(campaign.createdAt, now)} · {campaign.managerEmails.join(", ")}
           </p>
         </div>
-        <div className="flex gap-2">
-          {view && (
-            <Link href="/simulator" className="inline-flex items-center rounded-lg border border-stone-200 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-50">
-              Open simulator
-            </Link>
-          )}
-          <Link href="/upload" className="inline-flex items-center rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700">
-            Upload campaign
+        <div className="flex shrink-0 gap-2">
+          <Link href="/tracker" className="rounded-lg border border-stone-200 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-50">
+            View tracker
+          </Link>
+          <Link href="/upload" className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700">
+            New campaign
           </Link>
         </div>
       </header>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        {stats.map((st) => (
-          <div key={st.label} className="rounded-xl border border-stone-200 bg-white p-4">
-            <p className="text-xs text-stone-500">{st.label}</p>
-            <p className={`mt-2 text-2xl font-semibold tabular-nums ${st.tone ?? "text-stone-900"}`}>{st.value}</p>
-          </div>
-        ))}
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {kpis.map((k) => {
+          const body = (
+            <>
+              <p className="text-xs text-stone-500">{k.label}</p>
+              <p className={`mt-2 text-2xl font-semibold tabular-nums ${k.tone ?? "text-stone-900"}`}>{k.value}</p>
+              <p className="mt-0.5 h-4 truncate text-xs text-stone-400">{k.sub ?? ""}</p>
+            </>
+          );
+          return k.status ? (
+            <Link key={k.label} href={`/tracker?status=${k.status}`} className="rounded-xl border border-stone-200 bg-white p-4 transition hover:border-leaf-300 hover:shadow-sm">
+              {body}
+            </Link>
+          ) : (
+            <div key={k.label} className="rounded-xl border border-stone-200 bg-white p-4">
+              {body}
+            </div>
+          );
+        })}
       </section>
 
-      {view && s ? (
-        <section className="rounded-xl border border-stone-200 bg-white p-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-semibold text-stone-800">Campaign progress</p>
-            <p className="text-sm text-stone-500">
-              Committed spend <span className="font-semibold tabular-nums text-stone-900">{inr(s.committedSpend)}</span>
-            </p>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card title="Campaign progress" className="lg:col-span-2">
+          <div className="flex h-3 overflow-hidden rounded-full bg-stone-100">
+            {segments.map(([st, n, cls]) =>
+              n ? <div key={st} title={`${st}: ${n}`} className={cls} style={{ width: `${(n / s.total) * 100}%` }} /> : null,
+            )}
           </div>
-          <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-stone-100">
-            {[
-              [s.confirmed, "bg-leaf-500"],
-              [s.escalated, "bg-amber-400"],
-              [s.declined, "bg-rose-400"],
-              [s.noResponse, "bg-stone-300"],
-              [s.negotiating, "bg-sky-400"],
-            ].map(([n, cls]) => (
-              <div key={cls as string} className={cls as string} style={{ width: `${((n as number) / s.total) * 100}%` }} />
+          <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+            {segments.map(([st, n, cls]) => (
+              <li key={st} className="flex items-center justify-between gap-2 text-sm">
+                <span className="flex items-center gap-2 text-stone-600">
+                  <span className={`h-2.5 w-2.5 rounded-sm ${cls}`} />
+                  {st === "NO_RESPONSE" ? "No response" : st.charAt(0) + st.slice(1).toLowerCase()}
+                </span>
+                <span className="tabular-nums font-medium text-stone-900">{n}</span>
+              </li>
             ))}
-          </div>
-          <p className="mt-2 text-xs text-stone-500">
-            {s.resolved} of {s.total} resolved · {s.negotiating} negotiating · {s.pending} awaiting first reply
-          </p>
-        </section>
-      ) : (
-        <section className="rounded-xl border border-dashed border-leaf-200 bg-leaf-50/50 px-6 py-12 text-center">
-          <p className="text-sm font-medium text-leaf-900">No campaign yet</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-stone-500">
-            Upload a workbook with a Creators sheet and an Invitations sheet. It is validated before any email goes out.
-          </p>
-        </section>
-      )}
+          </ul>
+          {s.completionPct === 100 && (
+            <p className="mt-4 rounded-lg bg-leaf-50 px-3 py-2 text-sm text-leaf-800">
+              Every invitation is resolved. The outreach summary goes to the brand manager (built in Phase 7).
+            </p>
+          )}
+        </Card>
+
+        <Card title="Budget">
+          <dl className="space-y-3 text-sm">
+            <div className="flex items-baseline justify-between">
+              <dt className="text-stone-500">Committed</dt>
+              <dd className="text-xl font-semibold tabular-nums text-stone-900">{inr(budget.committed)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <dt className="text-stone-500">Confirmed deals at standard</dt>
+              <dd className="tabular-nums text-stone-700">{inr(budget.confirmedAtStandard)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <dt className="text-stone-500">Headroom kept vs. max</dt>
+              <dd className="tabular-nums text-leaf-700">{inr(budget.savedVsMax)}</dd>
+            </div>
+            <div className="border-t border-stone-100 pt-3">
+              <div className="flex items-baseline justify-between text-xs text-stone-500">
+                <span>Campaign ceiling</span>
+                <span className="tabular-nums">{inr(budget.ceilingTotal)}</span>
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
+                <div className="h-full rounded-full bg-leaf-500" style={{ width: `${Math.min(100, (budget.committed / budget.ceilingTotal) * 100)}%` }} />
+              </div>
+            </div>
+          </dl>
+        </Card>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Needs attention" action={<span className="text-xs text-stone-400">{attention.length + inFlight.length}</span>}>
+          {attention.length + inFlight.length === 0 ? (
+            <p className="text-sm text-stone-500">Nothing waiting on you.</p>
+          ) : (
+            <ul className="-my-2 divide-y divide-stone-100">
+              {[...attention, ...inFlight].map((r) => (
+                <li key={r.inviteId}>
+                  <Link href={`/tracker/${r.inviteId}`} className="-mx-2 flex items-start justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-stone-50">
+                    <span className="min-w-0">
+                      <span className="block text-sm text-stone-900">
+                        <span className="font-mono text-xs text-stone-500">{r.inviteId}</span> · {r.creator.name}
+                      </span>
+                      <span className="block truncate text-xs text-stone-500">
+                        {r.status === "ESCALATED" ? r.escalationReason : r.lastActivity}
+                      </span>
+                    </span>
+                    <StatusBadge status={r.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Recent activity" action={<Link href="/tracker" className="text-xs text-leaf-700 hover:underline">All invitations</Link>}>
+          {activity.length === 0 ? (
+            <p className="text-sm text-stone-500">No activity yet.</p>
+          ) : (
+            <ol className="relative space-y-4 border-l border-stone-200 pl-4">
+              {activity.map((a, i) => (
+                <li key={`${a.inviteId}-${a.at}-${i}`} className="relative">
+                  <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-leaf-400 ring-4 ring-white" />
+                  <Link href={`/tracker/${a.inviteId}`} className="group block">
+                    <p className="text-sm text-stone-800">
+                      <span className="font-medium group-hover:text-leaf-800">{a.creatorName}</span>
+                      <span className="text-stone-400"> · </span>
+                      <span className="text-stone-600">{RULE_LABELS[a.rule]}</span>
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      <span className="font-mono">{a.inviteId}</span> · {relativeTime(a.at, now)}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
