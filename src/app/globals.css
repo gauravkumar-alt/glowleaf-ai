@@ -1,26 +1,24 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* Glowleaf brand: soft botanical greens on warm white */
+  --color-leaf-50: #f2f8f4;
+  --color-leaf-100: #e0efe5;
+  --color-leaf-200: #c2dfcc;
+  --color-leaf-300: #96c6a8;
+  --color-leaf-400: #63a67f;
+  --color-leaf-500: #418a61;
+  --color-leaf-600: #2f6f4c;
+  --color-leaf-700: #27593f;
+  --color-leaf-800: #214834;
+  --color-leaf-900: #1c3b2c;
+  --color-canvas: #fafaf8;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: #1f2a24;
 }
