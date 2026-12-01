@@ -136,6 +136,7 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
       body: draft.body,
       sentAt: ctx.now,
       idempotencyKey: `${r.campaignId}:${r.inviteId}:${seq}:${draft.kind}`,
+      ...(draft.audience === "CREATOR" ? { threadId: `${r.campaignId}:${r.inviteId}` } : {}),
     };
     r.messages.push(msg);
     emails.push(msg);

@@ -80,6 +80,8 @@ export interface EmailMessage {
   sentAt: string; // ISO timestamp
   /** Unique key so a retried send can be detected and skipped. Outbound only. */
   idempotencyKey?: string;
+  /** Groups all emails with one creator into a single email conversation (campaignId:inviteId). */
+  threadId?: string;
   /** For inbound replies: the validated AI interpretation the rules engine acted on. */
   interpretation?: ReplyInterpretation;
 }

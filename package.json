@@ -12,12 +12,15 @@
     "typecheck": "tsc --noEmit",
     "samples": "tsx scripts/make-samples.ts",
     "test:supabase": "vitest run tests/repository.contract.test.ts",
-    "eval:ai": "tsx scripts/eval-ai.ts"
+    "eval:ai": "tsx scripts/eval-ai.ts",
+    "test-workbook": "tsx scripts/make-test-workbook.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.1",
     "next": "15.5.29",
     "nodemailer": "^10.6.2",
     "react": "19.1.0",
@@ -29,6 +32,7 @@
     "@electric-sql/pglite": "^0.6.1",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^22.20.7",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",

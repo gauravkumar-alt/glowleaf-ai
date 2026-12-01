@@ -16,7 +16,7 @@ interface ValidateResponse {
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
-export function UploadWorkbook() {
+export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,6 +25,7 @@ export function UploadWorkbook() {
   const [startKey, setStartKey] = useState<string>("");
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  const [adminPassword, setAdminPassword] = useState("");
   const router = useRouter();
 
   /** Sends the same file again to /api/campaigns; the server re-validates before any email goes out. */
@@ -36,7 +37,7 @@ export function UploadWorkbook() {
       const body = new FormData();
       body.append("file", file);
       // Same key on every retry of this click, so a double-click or network retry can't start twice.
-      const res = await fetch("/api/campaigns", { method: "POST", body, headers: { "Idempotency-Key": startKey } });
+      const res = await fetch("/api/campaigns", { method: "POST", body, headers: { "Idempotency-Key": startKey, ...(liveEmail ? { "x-admin-password": adminPassword } : {}) } });
       const data = await res.json();
       if (!res.ok) {
         setStartError(data?.error?.message ?? "Could not start the campaign.");
@@ -135,7 +136,17 @@ export function UploadWorkbook() {
 
       {result && !result.valid && <ErrorPanel fileName={file?.name} result={result} onReset={reset} />}
       {result && result.valid && (
-        <ValidPanel fileName={file?.name} result={result} onReset={reset} onStart={start} starting={starting} startError={startError} />
+        <ValidPanel
+          fileName={file?.name}
+          result={result}
+          onReset={reset}
+          onStart={start}
+          starting={starting}
+          startError={startError}
+          liveEmail={liveEmail}
+          adminPassword={adminPassword}
+          setAdminPassword={setAdminPassword}
+        />
       )}
     </div>
   );
@@ -189,6 +200,9 @@ function ValidPanel({
   onStart,
   starting,
   startError,
+  liveEmail,
+  adminPassword,
+  setAdminPassword,
 }: {
   fileName?: string;
   result: ValidateResponse;
@@ -196,6 +210,9 @@ function ValidPanel({
   onStart: () => void;
   starting: boolean;
   startError: string | null;
+  liveEmail: boolean;
+  adminPassword: string;
+  setAdminPassword: (v: string) => void;
 }) {
   const creators = result.creators ?? [];
   const invitations = result.invitations ?? [];
@@ -221,16 +238,27 @@ function ValidPanel({
               </p>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {liveEmail && (
+              <input
+                type="password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="Admin password"
+                aria-label="Admin password (required to send real emails)"
+                autoComplete="current-password"
+                className="w-40 rounded-lg border border-stone-200 px-3 py-2 text-sm outline-none focus:border-leaf-400"
+              />
+            )}
             <button onClick={onReset} className="rounded-lg border border-stone-200 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
               Replace file
             </button>
             <button
               onClick={onStart}
-              disabled={starting}
+              disabled={starting || (liveEmail && !adminPassword)}
               className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700 disabled:cursor-wait disabled:opacity-60"
             >
-              {starting ? "Starting…" : `Start campaign · send ${result.invitations?.length ?? 0} offers`}
+              {starting ? "Starting…" : `${liveEmail ? "Send" : "Start campaign ·"} ${result.invitations?.length ?? 0} ${liveEmail ? "real emails" : "offers"}`}
             </button>
           </div>
         </div>

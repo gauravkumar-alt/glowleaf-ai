@@ -3,6 +3,8 @@ import path from "node:path";
 import { loadConfig, supabaseSecretKey } from "@/lib/config";
 import { FallbackInterpreter, SimulatedInterpreter, SimulatedMailer, type ReplyInterpreter } from "./adapters";
 import { ClaudeInterpreter } from "./claude-interpreter";
+import { GmailMailer, parseAllowlist } from "./gmail-mailer";
+import { GmailImapInbox } from "./imap-inbox";
 import { CampaignService } from "./service";
 import { FileRepository } from "./store/file-store";
 import { SupabaseRepository } from "./store/supabase-store";
@@ -27,7 +29,14 @@ export function getService(): CampaignService {
         )
       : new SimulatedInterpreter();
 
-  g[KEY] = new CampaignService(repo, new SimulatedMailer(), interpreter, {
+  const gmail =
+    config.email.mode === "live"
+      ? { user: process.env.GMAIL_USER!.trim(), appPassword: process.env.GMAIL_APP_PASSWORD!.replace(/\s+/g, "") }
+      : null;
+  const mailer = gmail ? new GmailMailer({ ...gmail, allowlist: parseAllowlist(process.env.EMAIL_ALLOWLIST) }) : new SimulatedMailer();
+
+  g[KEY] = new CampaignService(repo, mailer, interpreter, {
+    inbox: gmail ? new GmailImapInbox(gmail) : undefined,
     brandEmail: config.email.from ?? "partnerships@glowleaf.example.com",
     followUpWaitMs: (Number.isFinite(hours) && hours > 0 ? hours : 72) * 3_600_000,
     allowInjectedInterpretation: config.forceSimulation,

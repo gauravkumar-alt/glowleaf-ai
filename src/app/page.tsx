@@ -3,6 +3,8 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { budgetSummary, recentActivity, RULE_LABELS } from "@/lib/domain/dashboard";
 import type { InvitationStatus } from "@/lib/domain/types";
 import { inr, relativeTime } from "@/lib/format";
+import { CheckInboxButton } from "@/components/CheckInboxButton";
+import { loadConfig } from "@/lib/config";
 import { getService } from "@/lib/server/container";
 
 export const dynamic = "force-dynamic";
@@ -83,7 +85,8 @@ export default async function OverviewPage() {
             Started {relativeTime(campaign.createdAt, now)} · {campaign.managerEmails.join(", ")}
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap items-start gap-2">
+          {loadConfig().email.mode === "live" && <CheckInboxButton />}
           <Link href="/tracker" className="rounded-lg border border-stone-200 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-50">
             View tracker
           </Link>

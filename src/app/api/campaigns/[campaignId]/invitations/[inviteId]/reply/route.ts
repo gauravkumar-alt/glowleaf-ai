@@ -1,5 +1,5 @@
 import { getService } from "@/lib/server/container";
-import { fail, handle, json, readJson } from "@/lib/server/http";
+import { adminOnly, fail, handle, json, readJson } from "@/lib/server/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,8 @@ type P = { params: Promise<{ campaignId: string; inviteId: string }> };
  * Simulation mode only: optional "interpretation" {intent, requested_fee, reason, confidence} skips the reader.
  */
 export const POST = handle(async (req: Request, { params }: P) => {
+  const denied = adminOnly(req);
+  if (denied) return denied;
   const { campaignId, inviteId } = await params;
   const b = await readJson(req);
   if (!b || typeof b.body !== "string") return fail(400, "BAD_REQUEST", 'JSON body must include "body" (the reply text).');

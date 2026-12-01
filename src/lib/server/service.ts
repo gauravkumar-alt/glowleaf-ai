@@ -8,7 +8,9 @@ import { buildSummaryEmails, isCampaignComplete, SUMMARY_SUBJECT, summaryLine } 
 import { DEMO_SCRIPT, simReplyText, type SimAction } from "@/lib/domain/sim-scenarios";
 import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
 import { validateWorkbookBuffer, type WorkbookValidationResult } from "@/lib/domain/workbook";
+import { classifyInbound } from "@/lib/domain/inbound";
 import type { Mailer, ReplyInterpreter } from "./adapters";
+import type { InboxReader } from "./imap-inbox";
 import { ConflictError, type OutboxEntry, type Repository, type StoredCampaign } from "./store/types";
 
 export interface ServiceOptions {
@@ -17,7 +19,16 @@ export interface ServiceOptions {
   followUpWaitMs: number;
   /** Allows callers to pass a ready-made interpretation (automated tests in simulation mode only). */
   allowInjectedInterpretation: boolean;
+  /** Where creator replies are read from (Gmail in live mode). Absent in simulation. */
+  inbox?: InboxReader;
   now?: () => string;
+}
+
+export interface InboxPollResult {
+  checked: number;
+  processed: { inviteId: string; rule: string; summary: string }[];
+  alreadyProcessed: number;
+  skipped: { from: string; subject: string; reason: string }[];
 }
 
 const SEND_LEASE_MS = 2 * 60_000;
@@ -279,6 +290,37 @@ export class CampaignService {
 
   async storageHealth() {
     return this.repo.healthCheck();
+  }
+
+  // ---------------------------------------------------------------- inbox
+
+  /**
+   * Reads recent inbox messages and feeds every genuine creator reply to the rules engine.
+   * Safe to run as often as you like: each message is processed once (matched by Message-ID).
+   */
+  async pollInbox(campaignId?: string): Promise<InboxPollResult | { skipped: string }> {
+    if (!this.opts.inbox) return { skipped: "Inbox reading is off in simulation mode." };
+    const campaign = campaignId ? await this.repo.getCampaign(campaignId) : await this.repo.getLatestCampaign();
+    if (!campaign) return { skipped: "No campaign yet." };
+    const since = new Date(Date.parse(campaign.createdAt) - 24 * 3_600_000);
+    const emails = await this.opts.inbox.fetchSince(since, 200);
+    const result: InboxPollResult = { checked: emails.length, processed: [], alreadyProcessed: 0, skipped: [] };
+    for (const email of emails) {
+      const records = await this.repo.listRecords(campaign.id);
+      const decision = classifyInbound(email, records, this.opts.brandEmail);
+      if (decision.action === "SKIP") {
+        result.skipped.push({ from: email.from, subject: email.subject, reason: decision.reason });
+        continue;
+      }
+      const record = records.find((r) => r.inviteId === decision.inviteId)!;
+      if (record.messages.some((m) => m.id === email.messageId)) {
+        result.alreadyProcessed++;
+        continue;
+      }
+      const res = await this.handleReply(campaign.id, decision.inviteId, { body: decision.body, messageId: email.messageId });
+      result.processed.push({ inviteId: decision.inviteId, rule: res.decision.rule, summary: res.decision.summary });
+    }
+    return result;
   }
 
   // ---------------------------------------------------------------- report

@@ -9,6 +9,7 @@ npm install
 npm run dev        # http://localhost:3000
 npm test           # automated tests
 npm run eval:ai    # reply-reading accuracy on 25 realistic replies (add -- --claude to include Claude)
+npm run test-workbook -- you@gmail.com 3   # test workbook that only emails your own inbox
 npm run typecheck
 ```
 
@@ -21,7 +22,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | Integration | Needed for | Credentials |
 |---|---|---|
 | Claude API | Understanding creator replies (works even while emails are simulated) | `ANTHROPIC_API_KEY` (optional: `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `AI_MODE=simulation` to force the keyword reader) |
-| Gmail | Sending real emails | `GMAIL_USER`, `GMAIL_APP_PASSWORD` |
+| Gmail | Sending real emails and reading replies (IMAP) | `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `ADMIN_PASSWORD`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST` — step-by-step: [docs/GMAIL_SETUP.md](docs/GMAIL_SETUP.md) |
 | Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` — step-by-step: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 
 `GET /api/health` shows which integrations are live; `GET /api/health?deep=1` also tests the storage connection.
@@ -44,6 +45,9 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | `POST /api/campaigns/:id/invitations/:inviteId/simulate` | Simulation only: `{ "action": "ACCEPT" \| ... }` |
 | `POST /api/campaigns/:id/demo` | Simulation only: scripted outcome for every open invitation |
 | `POST /api/simulation/reset` | Simulation only: wipe all data |
+| `POST /api/inbox/poll` | Live email: read new creator replies from Gmail and process them (idempotent) |
+
+With real email on, endpoints that can send email (`POST /api/campaigns`, `…/reply`, `…/timeout`, `…/followups`, `POST …/report`) require the header `x-admin-password: <ADMIN_PASSWORD>`.
 
 In simulation mode the reply endpoint also accepts an `interpretation` object, so automated tests can drive the rules engine directly.
 

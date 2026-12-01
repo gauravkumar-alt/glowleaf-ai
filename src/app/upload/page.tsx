@@ -1,4 +1,7 @@
+import { loadConfig } from "@/lib/config";
 import { UploadWorkbook } from "./UploadWorkbook";
+
+export const dynamic = "force-dynamic";
 
 export default function UploadPage() {
   return (
@@ -9,7 +12,7 @@ export default function UploadPage() {
           Upload the campaign workbook. Every sheet, column and row is checked before a single email is sent.
         </p>
       </header>
-      <UploadWorkbook />
+      <UploadWorkbook liveEmail={loadConfig().email.mode === "live"} />
     </div>
   );
 }
