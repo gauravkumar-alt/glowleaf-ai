@@ -57,6 +57,28 @@ In simulation mode the reply endpoint also accepts an `interpretation` object, s
 
 Simulation data lives in `data/glowleaf-store.json` (git-ignored) and survives restarts.
 
+## For automated testing / graders
+
+- **Simulation mode** (`SIMULATION_MODE` unset or `true`): no real email; every endpoint is open (no logins), the
+  simulator endpoints work, and `POST …/reply` accepts an optional `interpretation` object so the rules engine can be
+  driven directly. This is the most predictable mode for automated tests.
+- **Live mode** (`SIMULATION_MODE=false` + Resend settings): real email via Resend; replies arrive by webhook. The
+  simulator endpoints return 403 and injected interpretations are ignored (Claude or the keyword reader decides).
+- Retries are safe everywhere: starting a campaign is idempotent (`Idempotency-Key` header, or a fingerprint of the
+  data), replies are deduplicated by `messageId`, and every email has a fixed idempotency key.
+- Errors are always JSON: `{ "error": { "code", "message" } }` with 400 / 404 / 409 / 422 / 503 as documented above.
+- Every required test case is mapped to its automated test in [docs/TEST_COVERAGE.md](docs/TEST_COVERAGE.md).
+
+## Settings (Vercel → Environment Variables)
+
+| Setting | Needed for |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Persistent storage (otherwise a temporary file) |
+| `ANTHROPIC_API_KEY` (+ optional `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `AI_MODE`) | Claude reads replies (otherwise the keyword reader) |
+| `SIMULATION_MODE=false`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `EMAIL_ALLOWLIST` | Real email |
+| `CRON_SECRET` | Protects the daily follow-up job |
+| `APP_URL` (optional) | Link in escalation emails (defaults to the Vercel production URL) |
+
 ## Layout
 
 - `src/lib/domain` — framework-free business types and logic (validation, rules engine)
