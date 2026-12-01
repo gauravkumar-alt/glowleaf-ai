@@ -146,3 +146,80 @@ export function deliveryStats(rows: DeliveryRow[]): DeliveryStats {
     failedRows: rows.filter((r) => r.status === "FAILED" && !isSuppressed(r)),
   };
 }
+
+export interface CampaignAnalytics {
+  total: number;
+  resolved: number;
+  confirmed: number;
+  /** Confirmed ÷ all invitations, 0–100. */
+  confirmationRate: number;
+  committed: number;
+  averageConfirmedFee: number | null;
+  /** Agreed fees minus the same creators' standard fees (what negotiation added). */
+  premiumOverStandard: number;
+  /** Approved maximums minus agreed fees on confirmed deals (budget the agent did not use). */
+  keptUnderMax: number;
+  /** Campaign start → last invitation resolved (or → now while running). */
+  durationMs: number;
+  finished: boolean;
+  /** Why invitations did not become deals, most common first. */
+  unsuccessful: { reason: string; count: number }[];
+}
+
+const OUTCOME_REASON: Partial<Record<RuleId, string>> = {
+  R6_DECLINE_REJECTED: "Creator declined",
+  R6_DECLINE_ABOVE_MAX: "Wanted more than the approved maximum",
+  R9_DECLINE_STILL_UNCLEAR: "Reply stayed unclear after clarification",
+  R12_OPT_OUT: "Opted out of emails",
+  R11_MARK_NO_RESPONSE: "No response after reminder",
+};
+
+/** Why one finished, non-confirmed invitation ended where it did. */
+export function outcomeReason(r: InvitationRecord): string | null {
+  if (r.status === "CONFIRMED" || r.status === "PENDING" || r.status === "NEGOTIATING") return null;
+  if (r.status === "ESCALATED") {
+    const reason = (r.escalationReason ?? "").toLowerCase();
+    return reason.includes("exclusivity") ? "Asked for exclusivity (escalated)" : reason.includes("usage") ? "Asked for paid-ad usage rights (escalated)" : "Escalated to manager";
+  }
+  for (let i = r.decisions.length - 1; i >= 0; i--) {
+    const label = OUTCOME_REASON[r.decisions[i].rule];
+    if (label) return label;
+  }
+  return r.status === "NO_RESPONSE" ? "No response after reminder" : "Declined";
+}
+
+export function campaignAnalytics(records: InvitationRecord[], campaign: { createdAt: string; completedAt: string | null }, now: string): CampaignAnalytics {
+  const confirmed = records.filter((r) => r.status === "CONFIRMED" && r.negotiatedFee != null);
+  const resolved = records.filter((r) => !["PENDING", "NEGOTIATING"].includes(r.status));
+  const committed = confirmed.reduce((s, r) => s + (r.negotiatedFee ?? 0), 0);
+  const counts = new Map<string, number>();
+  for (const r of records) {
+    const reason = outcomeReason(r);
+    if (reason) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  const lastResolved = resolved.reduce((m, r) => Math.max(m, Date.parse(r.updatedAt)), Date.parse(campaign.createdAt));
+  const finished = records.length > 0 && resolved.length === records.length;
+  const end = finished ? Date.parse(campaign.completedAt ?? new Date(lastResolved).toISOString()) : Date.parse(now);
+  return {
+    total: records.length,
+    resolved: resolved.length,
+    confirmed: confirmed.length,
+    confirmationRate: records.length ? Math.round((confirmed.length / records.length) * 100) : 0,
+    committed,
+    averageConfirmedFee: confirmed.length ? Math.round(committed / confirmed.length) : null,
+    premiumOverStandard: confirmed.reduce((s, r) => s + ((r.negotiatedFee ?? 0) - r.creator.standardFee), 0),
+    keptUnderMax: confirmed.reduce((s, r) => s + (r.creator.maxFee - (r.negotiatedFee ?? 0)), 0),
+    durationMs: Math.max(0, end - Date.parse(campaign.createdAt)),
+    finished,
+    unsuccessful: [...counts.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
+  };
+}
+
+/** "3 d 4 h", "5 h 12 min", "8 min". */
+export function formatDuration(ms: number): string {
+  const min = Math.floor(ms / 60_000);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ${min % 60} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}

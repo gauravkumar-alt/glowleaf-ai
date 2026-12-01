@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
-import { budgetSummary, deliveryStats, recentActivity, RULE_LABELS } from "@/lib/domain/dashboard";
+import { budgetSummary, campaignAnalytics, deliveryStats, formatDuration, recentActivity, RULE_LABELS } from "@/lib/domain/dashboard";
 import { RetryEmailsButton } from "@/components/RetryEmailsButton";
 import { NeedsReviewCard, type InviteOption } from "@/components/NeedsReviewCard";
 import type { InvitationStatus } from "@/lib/domain/types";
@@ -74,6 +74,7 @@ export default async function OverviewPage() {
     })),
   );
   const budget = budgetSummary(records);
+  const analytics = campaignAnalytics(records, campaign, new Date().toISOString());
   const activity = recentActivity(records, 8);
   const now = Date.now();
   // Undecided escalations first, then decided ones.
@@ -195,6 +196,42 @@ export default async function OverviewPage() {
           </dl>
         </Card>
       </div>
+
+      <Card
+        title="Outcomes"
+        action={<span className="text-xs text-stone-400">{analytics.finished ? `Completed in ${formatDuration(analytics.durationMs)}` : `Running for ${formatDuration(analytics.durationMs)}`}</span>}
+      >
+        <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+          {[
+            ["Confirmation rate", `${analytics.confirmationRate}%`, `${analytics.confirmed} of ${analytics.total} invitations`],
+            ["Average confirmed fee", analytics.averageConfirmedFee !== null ? inr(analytics.averageConfirmedFee) : "–", `${inr(analytics.committed)} committed`],
+            ["Paid above standard", inr(analytics.premiumOverStandard), "what negotiation added"],
+            ["Kept under maximum", inr(analytics.keptUnderMax), "approved budget not used"],
+          ].map(([label, value, sub]) => (
+            <div key={label} className="rounded-lg bg-stone-50 px-3 py-2">
+              <dt className="text-xs text-stone-500">{label}</dt>
+              <dd className="text-lg font-semibold tabular-nums text-stone-900">{value}</dd>
+              <dd className="text-xs text-stone-400">{sub}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-4">
+          <p className="text-xs font-medium text-stone-500">Why the others did not become deals</p>
+          {analytics.unsuccessful.length === 0 ? (
+            <p className="mt-1 text-sm text-stone-500">{analytics.resolved ? "Every resolved invitation became a deal." : "Nothing resolved yet."}</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {analytics.unsuccessful.map((u) => (
+                <li key={u.reason} className="flex items-center gap-3 text-sm">
+                  <span className="w-64 shrink-0 truncate text-stone-700 sm:w-80">{u.reason}</span>
+                  <span className="h-2 rounded-full bg-stone-300" style={{ width: `${Math.max(6, (u.count / analytics.total) * 100)}%`, maxWidth: "40%" }} />
+                  <span className="tabular-nums text-stone-900">{u.count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Card>
 
       <Card
         title="Creator outreach summary"
