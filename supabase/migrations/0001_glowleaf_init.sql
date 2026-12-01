@@ -159,3 +159,6 @@ begin
   end if;
 end;
 $$;
+
+-- Tell Supabase's API layer to pick up the new tables and functions immediately.
+notify pgrst, 'reload schema';
