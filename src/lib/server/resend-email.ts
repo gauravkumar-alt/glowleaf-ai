@@ -5,8 +5,8 @@
 import { Resend } from "resend";
 import type { InboundEmail } from "@/lib/domain/inbound";
 import type { EmailMessage } from "@/lib/domain/types";
-import type { Mailer } from "./adapters";
-import { EmailBlockedError, isAllowed } from "./allowlist";
+import { SendError, type Mailer } from "./adapters";
+import { isAllowed } from "./allowlist";
 import type { InboxReader } from "./inbox";
 
 /** The slice of the Resend SDK this module uses (tests pass a fake). */
@@ -26,13 +26,22 @@ export function bareAddress(value: string): string {
   return (m ? m[1] : value).trim().toLowerCase();
 }
 
+/** Temporary Resend problems are retried; anything about the email itself is not. */
+export function isRetryableResendError(error: { name?: string; statusCode?: number | null } | null | undefined): boolean {
+  if (!error) return true; // no response at all: network trouble
+  const temporary = ["rate_limit_exceeded", "daily_quota_exceeded", "monthly_quota_exceeded", "concurrent_idempotent_requests", "application_error", "internal_server_error"];
+  if (error.name && temporary.includes(error.name)) return true;
+  const code = error.statusCode ?? null;
+  return code === null || code === 429 || code >= 500;
+}
+
 export class ResendMailer implements Mailer {
   readonly mode = "live" as const;
   constructor(private readonly opts: { client: ResendClient; from: string; replyTo?: string; allowlist?: string[] }) {}
 
   async send(email: EmailMessage): Promise<{ providerId: string }> {
     if (!isAllowed(email.to, this.opts.allowlist ?? [])) {
-      throw new EmailBlockedError(`Not sent: ${email.to} is not in EMAIL_ALLOWLIST.`);
+      throw new SendError(`Not sent: ${email.to} is not in EMAIL_ALLOWLIST.`, false, "BLOCKED");
     }
     const key = (email.idempotencyKey ?? email.id).slice(0, 256);
     const { data, error } = await this.opts.client.emails.send(
@@ -47,7 +56,9 @@ export class ResendMailer implements Mailer {
       // Resend refuses a repeat of the same key for 24h, so a retried send can't create a second email.
       { idempotencyKey: key },
     );
-    if (error || !data) throw new Error(`Resend: ${error?.message ?? "no response"}`);
+    if (error || !data) {
+      throw new SendError(`Resend: ${error?.message ?? "no response"}`, isRetryableResendError(error));
+    }
     return { providerId: data.id };
   }
 }

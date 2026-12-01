@@ -114,3 +114,33 @@ export function filterAndSort(
     return c * sign || a.inviteId.localeCompare(b.inviteId, undefined, { numeric: true });
   });
 }
+
+export interface DeliveryRow {
+  key: string;
+  inviteId: string;
+  kind: string;
+  to: string;
+  status: "PENDING" | "SENDING" | "SENT" | "FAILED";
+  failureKind?: string | null;
+  lastError: string | null;
+}
+
+export interface DeliveryStats {
+  sent: number;
+  waiting: number;
+  failed: number;
+  suppressed: number;
+  failedRows: DeliveryRow[];
+}
+
+/** Email delivery health for the dashboard. Emails stopped by an opt-out are counted separately. */
+export function deliveryStats(rows: DeliveryRow[]): DeliveryStats {
+  const isSuppressed = (r: DeliveryRow) => r.status === "FAILED" && r.failureKind === "SUPPRESSED";
+  return {
+    sent: rows.filter((r) => r.status === "SENT").length,
+    waiting: rows.filter((r) => r.status === "PENDING" || r.status === "SENDING").length,
+    failed: rows.filter((r) => r.status === "FAILED" && !isSuppressed(r)).length,
+    suppressed: rows.filter(isSuppressed).length,
+    failedRows: rows.filter((r) => r.status === "FAILED" && !isSuppressed(r)),
+  };
+}

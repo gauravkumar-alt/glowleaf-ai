@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
-import { budgetSummary, recentActivity, RULE_LABELS } from "@/lib/domain/dashboard";
+import { budgetSummary, deliveryStats, recentActivity, RULE_LABELS } from "@/lib/domain/dashboard";
+import { RetryEmailsButton } from "@/components/RetryEmailsButton";
 import type { InvitationStatus } from "@/lib/domain/types";
 import { inr, relativeTime } from "@/lib/format";
 import { CheckInboxButton } from "@/components/CheckInboxButton";
@@ -51,6 +52,17 @@ export default async function OverviewPage() {
 
   const { campaign, records, stats: s } = view;
   const report = (await getService().getReport(campaign.id))!;
+  const delivery = deliveryStats(
+    (await getService().listOutbox(campaign.id)).map((o) => ({
+      key: o.key,
+      inviteId: o.inviteId,
+      kind: o.email.kind,
+      to: o.email.to,
+      status: o.status,
+      failureKind: o.failureKind,
+      lastError: o.lastError,
+    })),
+  );
   const budget = budgetSummary(records);
   const activity = recentActivity(records, 8);
   const now = Date.now();
@@ -196,6 +208,37 @@ export default async function OverviewPage() {
             );
           })}
         </pre>
+      </Card>
+
+      <Card
+        title="Email delivery"
+        action={delivery.failed > 0 ? <RetryEmailsButton campaignId={campaign.id} /> : <span className="text-xs text-leaf-700">All good</span>}
+      >
+        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          {[
+            ["Sent", delivery.sent, "text-leaf-700"],
+            ["Waiting", delivery.waiting, "text-stone-700"],
+            ["Failed", delivery.failed, delivery.failed ? "text-rose-700" : "text-stone-700"],
+            ["Stopped (opt-out)", delivery.suppressed, "text-stone-700"],
+          ].map(([label, n, cls]) => (
+            <div key={label as string} className="rounded-lg bg-stone-50 px-3 py-2">
+              <dt className="text-xs text-stone-500">{label}</dt>
+              <dd className={`text-lg font-semibold tabular-nums ${cls}`}>{n as number}</dd>
+            </div>
+          ))}
+        </dl>
+        {delivery.failedRows.length > 0 && (
+          <ul className="mt-4 divide-y divide-stone-100 text-sm">
+            {delivery.failedRows.slice(0, 8).map((f) => (
+              <li key={f.key} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                <span className="text-stone-800">
+                  <span className="font-mono text-xs text-stone-500">{f.inviteId === "*" ? "Summary" : f.inviteId}</span> · {f.kind} → {f.to}
+                </span>
+                <span className="text-xs text-rose-700">{f.lastError}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">

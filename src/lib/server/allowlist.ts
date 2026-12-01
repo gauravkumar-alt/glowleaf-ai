@@ -18,9 +18,4 @@ export function isAllowed(address: string, allowlist: string[]): boolean {
   return allowlist.some((entry) => (entry.startsWith("@") ? a.endsWith(entry) : sameMailbox(a, entry)));
 }
 
-export class EmailBlockedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "EmailBlockedError";
-  }
-}
+export { SendError } from "./adapters";

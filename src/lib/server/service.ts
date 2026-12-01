@@ -278,16 +278,35 @@ export class CampaignService {
         const batch = await this.repo.claimOutbox(25, SEND_LEASE_MS, this.now());
         if (batch.length === 0) break;
         for (const entry of batch) {
+          // Suppression check at the last possible moment: an opt-out that arrived after this
+          // email was queued still stops it.
+          if (entry.email.audience === "CREATOR" && entry.inviteId !== SUMMARY_INVITE_ID) {
+            const rec = await this.repo.getRecord(entry.campaignId, entry.inviteId);
+            if (rec?.optedOut) {
+              await this.repo.updateOutbox({
+                ...entry,
+                status: "FAILED",
+                failureKind: "SUPPRESSED",
+                lastError: "Not sent: the creator opted out of emails.",
+                claimedUntil: null,
+              });
+              continue;
+            }
+          }
           try {
             const { providerId } = await this.mailer.send(entry.email);
-            await this.repo.updateOutbox({ ...entry, status: "SENT", attempts: entry.attempts + 1, sentAt: this.now(), providerId, lastError: null, claimedUntil: null });
+            await this.repo.updateOutbox({ ...entry, status: "SENT", attempts: entry.attempts + 1, sentAt: this.now(), providerId, lastError: null, claimedUntil: null, failureKind: null });
             sent++;
           } catch (e) {
             const attempts = entry.attempts + 1;
+            const err = e as { message?: string; retryable?: boolean; kind?: string };
+            const retryable = err?.retryable !== false; // unknown errors are treated as temporary
+            const giveUp = !retryable || attempts >= MAX_SEND_ATTEMPTS;
             await this.repo.updateOutbox({
               ...entry,
               attempts,
-              status: attempts >= MAX_SEND_ATTEMPTS ? "FAILED" : "PENDING",
+              status: giveUp ? "FAILED" : "PENDING",
+              failureKind: !giveUp ? null : err?.kind === "BLOCKED" ? "BLOCKED" : retryable ? "RETRIES_EXHAUSTED" : "PERMANENT",
               lastError: e instanceof Error ? e.message : String(e),
               claimedUntil: null,
             });
@@ -300,6 +319,21 @@ export class CampaignService {
     });
     this.dispatching = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * Puts failed emails back in the queue and sends them now. Emails stopped because the creator
+   * opted out are never retried. Safe to call repeatedly: each email still has its fixed
+   * idempotency key, so a retry can never produce a second copy.
+   */
+  async retryFailedEmails(campaignId: string): Promise<{ requeued: number; sent: number; failed: number }> {
+    await this.requireCampaign(campaignId);
+    const failed = (await this.repo.listOutbox({ campaignId, status: "FAILED" })).filter((o) => o.failureKind !== "SUPPRESSED");
+    for (const o of failed) {
+      await this.repo.updateOutbox({ ...o, status: "PENDING", attempts: 0, failureKind: null, claimedUntil: null });
+    }
+    const res = await this.dispatchOutbox();
+    return { requeued: failed.length, ...res };
   }
 
   async storageHealth() {

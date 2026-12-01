@@ -32,6 +32,12 @@ export interface OutboxEntry {
   providerId: string | null;
   /** While SENDING: the claim expires at this time so a crashed sender's emails get picked up again. */
   claimedUntil?: string | null;
+  /**
+   * Why a FAILED email was not delivered:
+   * SUPPRESSED = creator opted out before it went out (never retried) · BLOCKED = EMAIL_ALLOWLIST ·
+   * PERMANENT = provider rejected it (e.g. invalid address) · RETRIES_EXHAUSTED = temporary errors kept failing.
+   */
+  failureKind?: "SUPPRESSED" | "BLOCKED" | "PERMANENT" | "RETRIES_EXHAUSTED" | null;
 }
 
 export class ConflictError extends Error {

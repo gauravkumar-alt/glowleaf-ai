@@ -79,6 +79,10 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
   const r = view?.records.find((x) => x.inviteId === decodeURIComponent(inviteId));
   if (!view || !r) notFound();
 
+  const outbox = await getService().listOutbox(view.campaign.id);
+  const delivery = Object.fromEntries(
+    outbox.filter((o) => o.inviteId === r.inviteId).map((o) => [o.key, { status: o.status, failureKind: o.failureKind, lastError: o.lastError }]),
+  );
   const escalationEmail = r.messages.find((m) => m.kind === "ESCALATION");
   const triggeringReply = r.status === "ESCALATED" ? r.messages.filter((m) => m.direction === "INBOUND").at(-1) : undefined;
   const sim = isSimulation();
@@ -134,7 +138,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
-          <Conversation record={r} />
+          <Conversation record={r} delivery={delivery} />
           <Panel title="Decision log">
             <ol className="space-y-3">
               {[...r.decisions].reverse().map((d, i) => (

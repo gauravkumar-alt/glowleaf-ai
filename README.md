@@ -39,7 +39,8 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | `POST /api/campaigns/:id/invitations/:inviteId/reply` | `{ "body", "messageId" }` — a creator reply. Repeat `messageId` = ignored. |
 | `POST /api/campaigns/:id/invitations/:inviteId/timeout` | The reply wait passed (reminder once, then NO_RESPONSE) |
 | `POST /api/campaigns/:id/followups` | Process every invitation whose wait expired (for a scheduler) |
-| `GET /api/campaigns/:id/outbox` | Every email produced, with delivery status |
+| `GET /api/campaigns/:id/outbox` | Every email produced, with delivery status and failure reason |
+| `POST /api/campaigns/:id/outbox/retry` | Re-send failed emails (never ones stopped by an opt-out); duplicate-safe |
 | `GET /api/campaigns/:id/report` | Final report lines (`INV-001 \| CONFIRMED \| 12000`), completeness, summary delivery status |
 | `POST /api/campaigns/:id/report` | Send the summary if every invitation is resolved (automatic anyway; never sends twice). 409 if still open |
 | `POST /api/campaigns/:id/invitations/:inviteId/simulate` | Simulation only: `{ "action": "ACCEPT" \| ... }` |

@@ -5,6 +5,22 @@
 import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
 import { simulateInterpretation } from "@/lib/domain/sim-interpreter";
 
+/**
+ * A delivery failure. `retryable` = temporary (rate limit, provider outage) and worth trying again;
+ * otherwise permanent (invalid address, rejected sender, blocked by allowlist).
+ * (Checked by name/flag, not instanceof, because Next.js bundles routes separately.)
+ */
+export class SendError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+    readonly kind: "BLOCKED" | "PERMANENT" | "TEMPORARY" = retryable ? "TEMPORARY" : "PERMANENT",
+  ) {
+    super(message);
+    this.name = "SendError";
+  }
+}
+
 export interface Mailer {
   readonly mode: "live" | "simulation";
   /** Delivers one email. Must be safe to call again with the same idempotencyKey. */
