@@ -1,0 +1,11 @@
+# Never upload local secrets or data to Vercel (settings go in Vercel's Environment Variables).
+.env
+.env.*
+!.env.example
+data/
+.claude/
+node_modules/
+.next/
+coverage/
+tests/
+*.tsbuildinfo
