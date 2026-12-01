@@ -10,7 +10,7 @@ export interface AppConfig {
   /** When true (default), no real emails are sent and simulator endpoints are enabled. */
   forceSimulation: boolean;
   ai: { mode: IntegrationMode; model: string; effort: "low" | "medium" | "high" | "xhigh" | "max" };
-  email: { mode: IntegrationMode; from: string | null };
+  email: { mode: IntegrationMode; from: string | null; replyTo: string | null };
   storage: { mode: "supabase" | "local-file" };
 }
 
@@ -49,10 +49,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
   // Claude reads replies whenever a key is set (even while emails are simulated), unless AI_MODE=simulation
   // forces the deterministic keyword reader (useful for repeatable automated tests).
   const aiLive = has(env.ANTHROPIC_API_KEY) && (env.AI_MODE ?? "").trim().toLowerCase() !== "simulation";
-  const emailLive =
-    !forceSimulation &&
-    has(env.GMAIL_USER) &&
-    has(env.GMAIL_APP_PASSWORD);
+  // Real email (Resend) only when simulation is explicitly off AND sending is configured.
+  const emailLive = !forceSimulation && has(env.RESEND_API_KEY) && has(env.EMAIL_FROM);
   const supabaseKey = supabaseSecretKey(env);
   const supabase = has(env.SUPABASE_URL) && supabaseKey !== null;
 
@@ -65,7 +63,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
     },
     email: {
       mode: emailLive ? "live" : "simulation",
-      from: has(env.GMAIL_USER) ? env.GMAIL_USER!.trim() : null,
+      from: has(env.EMAIL_FROM) ? env.EMAIL_FROM!.trim() : null,
+      replyTo: has(env.EMAIL_REPLY_TO) ? env.EMAIL_REPLY_TO!.trim() : null,
     },
     storage: { mode: supabase ? "supabase" : "local-file" },
   };

@@ -49,7 +49,7 @@ export function AppShell({ config, children }: { config: AppConfig; children: Re
         <div className="hidden px-5 pt-8 md:block">
           <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-stone-400">Integrations</p>
           <IntegrationRow label="Claude AI" mode={config.ai.mode} />
-          <IntegrationRow label="Gmail" mode={config.email.mode} />
+          <IntegrationRow label="Email (Resend)" mode={config.email.mode} />
           <IntegrationRow label="Storage" mode={config.storage.mode === "supabase" ? "live" : "simulation"} liveText="Supabase" simText="Local file" />
         </div>
       </aside>
@@ -58,7 +58,7 @@ export function AppShell({ config, children }: { config: AppConfig; children: Re
         {!simulated && (
           <div className="border-b border-leaf-200 bg-leaf-50 px-6 py-2 text-xs text-leaf-900">
             <span className="mr-2 rounded bg-leaf-600 px-1.5 py-0.5 font-semibold tracking-wide text-white">LIVE EMAIL</span>
-            Real emails are sent from {config.email.from}. Replies are read from its inbox{config.ai.mode === "live" ? " by Claude" : ""}.
+            Real emails are sent via Resend from {config.email.from}. Creator replies are read{config.ai.mode === "live" ? " by Claude" : ""} as they arrive.
           </div>
         )}
         {simulated && (

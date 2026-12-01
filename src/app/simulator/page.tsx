@@ -13,7 +13,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         <div className="rounded-xl border border-leaf-200 bg-white p-6">
           <p className="text-sm font-medium text-leaf-900">Simulation is off: this app is sending real emails.</p>
           <p className="mt-1 text-sm text-stone-600">
-            Creators reply by email. New replies are read from the inbox automatically once a day, or right now with the button below.
+            Creators reply by email. Replies are processed the moment Resend receives them (webhook), and you can also check now with the button below.
             To use the simulator again, set SIMULATION_MODE=true.
           </p>
           <div className="mt-4 flex justify-start">

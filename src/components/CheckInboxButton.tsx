@@ -12,7 +12,7 @@ type PollResult =
       skipped: { from: string; subject: string; reason: string }[];
     };
 
-/** Reads the Gmail inbox for new creator replies and refreshes the page. */
+/** Fetches new creator replies received by Resend and refreshes the page. */
 export function CheckInboxButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

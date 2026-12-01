@@ -9,7 +9,7 @@ npm install
 npm run dev        # http://localhost:3000
 npm test           # automated tests
 npm run eval:ai    # reply-reading accuracy on 25 realistic replies (add -- --claude to include Claude)
-npm run test-workbook -- you@gmail.com 3   # test workbook that only emails your own inbox
+npm run test-workbook -- you@gmail.com 3   # test workbook that only emails your own address
 npm run typecheck
 ```
 
@@ -22,7 +22,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | Integration | Needed for | Credentials |
 |---|---|---|
 | Claude API | Understanding creator replies (works even while emails are simulated) | `ANTHROPIC_API_KEY` (optional: `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `AI_MODE=simulation` to force the keyword reader) |
-| Gmail | Sending real emails and reading replies (IMAP) | `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `ADMIN_PASSWORD`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST` — step-by-step: [docs/GMAIL_SETUP.md](docs/GMAIL_SETUP.md) |
+| Resend | Sending real emails and receiving replies (webhook) | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `ADMIN_PASSWORD`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST` — step-by-step: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) |
 | Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` — step-by-step: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 
 `GET /api/health` shows which integrations are live; `GET /api/health?deep=1` also tests the storage connection.
@@ -45,7 +45,8 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | `POST /api/campaigns/:id/invitations/:inviteId/simulate` | Simulation only: `{ "action": "ACCEPT" \| ... }` |
 | `POST /api/campaigns/:id/demo` | Simulation only: scripted outcome for every open invitation |
 | `POST /api/simulation/reset` | Simulation only: wipe all data |
-| `POST /api/inbox/poll` | Live email: read new creator replies from Gmail and process them (idempotent) |
+| `POST /api/inbox/poll` | Live email: fetch new replies received by Resend and process them (idempotent backup to the webhook) |
+| `POST /api/webhooks/resend` | Resend `email.received` webhook (Svix-signed); processes the reply instantly |
 
 With real email on, endpoints that can send email (`POST /api/campaigns`, `…/reply`, `…/timeout`, `…/followups`, `POST …/report`) require the header `x-admin-password: <ADMIN_PASSWORD>`.
 

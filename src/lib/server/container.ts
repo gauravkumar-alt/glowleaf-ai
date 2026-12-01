@@ -3,15 +3,16 @@ import path from "node:path";
 import { loadConfig, supabaseSecretKey } from "@/lib/config";
 import { FallbackInterpreter, SimulatedInterpreter, SimulatedMailer, type ReplyInterpreter } from "./adapters";
 import { ClaudeInterpreter } from "./claude-interpreter";
-import { GmailMailer, parseAllowlist } from "./gmail-mailer";
-import { GmailImapInbox } from "./imap-inbox";
+import { parseAllowlist } from "./allowlist";
+import { bareAddress, makeResendClient, ResendInbox, ResendMailer } from "./resend-email";
 import { CampaignService } from "./service";
 import { FileRepository } from "./store/file-store";
 import { SupabaseRepository } from "./store/supabase-store";
 import type { Repository } from "./store/types";
 
 const KEY = Symbol.for("glowleaf.service");
-type G = typeof globalThis & { [KEY]?: CampaignService };
+const INBOX = Symbol.for("glowleaf.inbox");
+type G = typeof globalThis & { [KEY]?: CampaignService; [INBOX]?: ResendInbox };
 
 export function getService(): CampaignService {
   const g = globalThis as G;
@@ -29,15 +30,22 @@ export function getService(): CampaignService {
         )
       : new SimulatedInterpreter();
 
-  const gmail =
-    config.email.mode === "live"
-      ? { user: process.env.GMAIL_USER!.trim(), appPassword: process.env.GMAIL_APP_PASSWORD!.replace(/\s+/g, "") }
-      : null;
-  const mailer = gmail ? new GmailMailer({ ...gmail, allowlist: parseAllowlist(process.env.EMAIL_ALLOWLIST) }) : new SimulatedMailer();
+  const live = config.email.mode === "live";
+  const resend = live ? makeResendClient(process.env.RESEND_API_KEY!.trim()) : null;
+  const inbox = resend ? new ResendInbox(resend) : undefined;
+  const mailer = resend
+    ? new ResendMailer({
+        client: resend,
+        from: config.email.from!,
+        replyTo: config.email.replyTo ?? undefined,
+        allowlist: parseAllowlist(process.env.EMAIL_ALLOWLIST),
+      })
+    : new SimulatedMailer();
+  g[INBOX] = inbox;
 
   g[KEY] = new CampaignService(repo, mailer, interpreter, {
-    inbox: gmail ? new GmailImapInbox(gmail) : undefined,
-    brandEmail: config.email.from ?? "partnerships@glowleaf.example.com",
+    inbox,
+    brandEmail: config.email.from ? bareAddress(config.email.from) : "partnerships@glowleaf.example.com",
     followUpWaitMs: (Number.isFinite(hours) && hours > 0 ? hours : 72) * 3_600_000,
     allowInjectedInterpretation: config.forceSimulation,
   });
@@ -51,6 +59,12 @@ function makeRepository(mode: "supabase" | "local-file"): Repository {
   // Local file. On Vercel only /tmp is writable and it is wiped regularly — fine for a demo, use Supabase for real data.
   const dataDir = process.env.DATA_DIR || (process.env.VERCEL ? "/tmp/glowleaf" : path.join(process.cwd(), "data"));
   return new FileRepository(path.join(dataDir, "glowleaf-store.json"));
+}
+
+/** The Resend inbox (live mode only), used by the inbound webhook. */
+export function getInbox(): ResendInbox | undefined {
+  getService();
+  return (globalThis as G)[INBOX];
 }
 
 export function isSimulation() {

@@ -45,7 +45,7 @@ export type EngineEvent =
   | { type: "START" }
   | {
       type: "REPLY";
-      /** Unique id of the inbound email (e.g. Gmail Message-ID). Used to ignore duplicate deliveries. */
+      /** Unique id of the inbound email (the email Message-ID). Used to ignore duplicate deliveries. */
       messageId: string;
       body: string;
       /** Raw AI output. Validated here; anything malformed becomes UNCLEAR. */

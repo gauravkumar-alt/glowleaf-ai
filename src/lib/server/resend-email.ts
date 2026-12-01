@@ -1,0 +1,99 @@
+/**
+ * Real email through Resend (resend.com): sending, reading replies, and webhook verification.
+ * Server-side only. Active when SIMULATION_MODE=false and RESEND_API_KEY + EMAIL_FROM are set.
+ */
+import { Resend } from "resend";
+import type { InboundEmail } from "@/lib/domain/inbound";
+import type { EmailMessage } from "@/lib/domain/types";
+import type { Mailer } from "./adapters";
+import { EmailBlockedError, isAllowed } from "./allowlist";
+import type { InboxReader } from "./inbox";
+
+/** The slice of the Resend SDK this module uses (tests pass a fake). */
+export type ResendClient = {
+  emails: {
+    send: Resend["emails"]["send"];
+    receiving: { get: Resend["emails"]["receiving"]["get"]; list: Resend["emails"]["receiving"]["list"] };
+  };
+  webhooks: { verify: Resend["webhooks"]["verify"] };
+};
+
+export const makeResendClient = (apiKey: string): ResendClient => new Resend(apiKey) as unknown as ResendClient;
+
+/** "Glowleaf <a@b.com>" → "a@b.com"; plain addresses pass through. */
+export function bareAddress(value: string): string {
+  const m = value.match(/<([^>]+)>/);
+  return (m ? m[1] : value).trim().toLowerCase();
+}
+
+export class ResendMailer implements Mailer {
+  readonly mode = "live" as const;
+  constructor(private readonly opts: { client: ResendClient; from: string; replyTo?: string; allowlist?: string[] }) {}
+
+  async send(email: EmailMessage): Promise<{ providerId: string }> {
+    if (!isAllowed(email.to, this.opts.allowlist ?? [])) {
+      throw new EmailBlockedError(`Not sent: ${email.to} is not in EMAIL_ALLOWLIST.`);
+    }
+    const key = (email.idempotencyKey ?? email.id).slice(0, 256);
+    const { data, error } = await this.opts.client.emails.send(
+      {
+        from: this.opts.from,
+        to: email.to,
+        subject: email.subject,
+        text: email.body,
+        ...(this.opts.replyTo ? { replyTo: this.opts.replyTo } : {}),
+        headers: { "X-Glowleaf-Key": key },
+      },
+      // Resend refuses a repeat of the same key for 24h, so a retried send can't create a second email.
+      { idempotencyKey: key },
+    );
+    if (error || !data) throw new Error(`Resend: ${error?.message ?? "no response"}`);
+    return { providerId: data.id };
+  }
+}
+
+type Received = NonNullable<Awaited<ReturnType<Resend["emails"]["receiving"]["get"]>>["data"]>;
+
+export function toInboundEmail(e: Received): InboundEmail {
+  const headers = Object.fromEntries(Object.entries(e.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+  const text = e.text ?? (e.html ? e.html.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ") : "");
+  return {
+    messageId: e.message_id || `resend-${e.id}`,
+    from: bareAddress(e.from),
+    subject: e.subject ?? "",
+    text,
+    date: e.created_at,
+    inReplyTo: headers["in-reply-to"] ?? null,
+    references: (headers["references"] ?? "").split(/\s+/).filter(Boolean),
+    headers,
+  };
+}
+
+export class ResendInbox implements InboxReader {
+  constructor(private readonly client: ResendClient) {}
+
+  async getById(id: string): Promise<InboundEmail> {
+    const { data, error } = await this.client.emails.receiving.get(id);
+    if (error || !data) throw new Error(`Resend: could not read received email ${id}: ${error?.message ?? "not found"}`);
+    return toInboundEmail(data);
+  }
+
+  async fetchSince(since: Date, limit: number, skip: Set<string> = new Set()): Promise<InboundEmail[]> {
+    const { data, error } = await this.client.emails.receiving.list({ startDate: since.toISOString(), limit: Math.min(100, limit) });
+    if (error || !data) throw new Error(`Resend: could not list received emails: ${error?.message ?? "no response"}`);
+    const fresh = data.data.filter((m) => !skip.has(m.message_id)).slice(0, limit);
+    const out: InboundEmail[] = [];
+    for (const m of fresh.reverse()) out.push(await this.getById(m.id)); // oldest first
+    return out;
+  }
+
+  /** Verifies a Resend webhook (Svix signature) and returns the event. Throws if invalid. */
+  verifyWebhook(rawBody: string, h: { id: string | null; timestamp: string | null; signature: string | null }, secret: string) {
+    if (!h.id || !h.timestamp || !h.signature) throw new Error("Missing webhook signature headers.");
+    return this.client.webhooks.verify({
+      payload: rawBody,
+      headers: { id: h.id, timestamp: h.timestamp, signature: h.signature },
+      webhookSecret: secret,
+    });
+  }
+}

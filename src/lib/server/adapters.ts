@@ -1,6 +1,6 @@
 /**
  * Adapter interfaces for the outside world, with simulation implementations.
- * Live implementations (Claude, Gmail) plug in later without touching the service or engine.
+ * Live implementations (Claude, Resend) plug in later without touching the service or engine.
  */
 import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
 import { simulateInterpretation } from "@/lib/domain/sim-interpreter";
