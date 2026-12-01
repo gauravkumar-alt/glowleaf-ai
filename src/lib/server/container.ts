@@ -3,6 +3,7 @@ import path from "node:path";
 import { loadConfig, supabaseSecretKey } from "@/lib/config";
 import { FallbackInterpreter, SimulatedInterpreter, SimulatedMailer, type ReplyInterpreter } from "./adapters";
 import { ClaudeInterpreter } from "./claude-interpreter";
+import { GeminiInterpreter } from "./gemini-interpreter";
 import { parseAllowlist } from "./allowlist";
 import { bareAddress, makeResendClient, ResendInbox, ResendMailer } from "./resend-email";
 import { CampaignService } from "./service";
@@ -22,13 +23,14 @@ export function getService(): CampaignService {
   const repo = makeRepository(config.storage.mode);
   const hours = Number(process.env.FOLLOW_UP_HOURS ?? 72);
 
-  const interpreter: ReplyInterpreter =
-    config.ai.mode === "live"
-      ? new FallbackInterpreter(
-          new ClaudeInterpreter({ apiKey: process.env.ANTHROPIC_API_KEY!.trim(), model: config.ai.model, effort: config.ai.effort }),
-          new SimulatedInterpreter(),
-        )
-      : new SimulatedInterpreter();
+  // Live AI reader (Gemini or Claude) with the keyword reader as automatic backup.
+  const primary: ReplyInterpreter | null =
+    config.ai.provider === "gemini"
+      ? new GeminiInterpreter({ apiKey: (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)!.trim(), model: config.ai.model })
+      : config.ai.provider === "claude"
+        ? new ClaudeInterpreter({ apiKey: process.env.ANTHROPIC_API_KEY!.trim(), model: config.ai.model, effort: config.ai.effort })
+        : null;
+  const interpreter: ReplyInterpreter = primary ? new FallbackInterpreter(primary, new SimulatedInterpreter()) : new SimulatedInterpreter();
 
   const live = config.email.mode === "live";
   const resend = live ? makeResendClient(process.env.RESEND_API_KEY!.trim()) : null;

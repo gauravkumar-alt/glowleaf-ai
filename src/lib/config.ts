@@ -9,7 +9,13 @@ export type IntegrationMode = "live" | "simulation";
 export interface AppConfig {
   /** When true (default), no real emails are sent and simulator endpoints are enabled. */
   forceSimulation: boolean;
-  ai: { mode: IntegrationMode; model: string; effort: "low" | "medium" | "high" | "xhigh" | "max" };
+  ai: {
+    mode: IntegrationMode;
+    /** Which model family reads replies in live mode (null = keyword reader). */
+    provider: "gemini" | "claude" | null;
+    model: string;
+    effort: "low" | "medium" | "high" | "xhigh" | "max";
+  };
   email: { mode: IntegrationMode; from: string | null; replyTo: string | null };
   storage: { mode: "supabase" | "local-file" };
 }
@@ -46,9 +52,21 @@ export function supabaseKeyKind(key: string | null): SupabaseKeyKind {
 export function loadConfig(env: Env = process.env): AppConfig {
   const forceSimulation = (env.SIMULATION_MODE ?? "true").toLowerCase() !== "false";
 
-  // Claude reads replies whenever a key is set (even while emails are simulated), unless AI_MODE=simulation
+  // An AI reads replies whenever its key is set (even while emails are simulated), unless AI_MODE=simulation
   // forces the deterministic keyword reader (useful for repeatable automated tests).
-  const aiLive = has(env.ANTHROPIC_API_KEY) && (env.AI_MODE ?? "").trim().toLowerCase() !== "simulation";
+  // Gemini is used when GEMINI_API_KEY is set; Claude when only ANTHROPIC_API_KEY is set; AI_PROVIDER forces one.
+  const wanted = (env.AI_PROVIDER ?? "").trim().toLowerCase();
+  const geminiKey = has(env.GEMINI_API_KEY) || has(env.GOOGLE_API_KEY);
+  const claudeKey = has(env.ANTHROPIC_API_KEY);
+  const provider: "gemini" | "claude" | null =
+    (env.AI_MODE ?? "").trim().toLowerCase() === "simulation"
+      ? null
+      : wanted === "claude"
+        ? claudeKey ? "claude" : null
+        : wanted === "gemini"
+          ? geminiKey ? "gemini" : null
+          : geminiKey ? "gemini" : claudeKey ? "claude" : null;
+  const aiLive = provider !== null;
   // Real email (Resend) only when simulation is explicitly off AND sending is configured.
   const emailLive = !forceSimulation && has(env.RESEND_API_KEY) && has(env.EMAIL_FROM);
   const supabaseKey = supabaseSecretKey(env);
@@ -58,7 +76,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
     forceSimulation,
     ai: {
       mode: aiLive ? "live" : "simulation",
-      model: env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5",
+      provider,
+      model: provider === "gemini" ? env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite" : env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5",
       effort: (["low", "medium", "high", "xhigh", "max"] as const).find((e) => e === env.ANTHROPIC_EFFORT?.trim()) ?? "low",
     },
     email: {

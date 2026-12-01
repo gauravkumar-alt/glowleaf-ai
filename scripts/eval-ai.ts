@@ -1,13 +1,15 @@
 /**
  * Reply-reading accuracy check on realistic creator replies.
  *   npm run eval:ai             → keyword reader only (free)
- *   npm run eval:ai -- --claude → also Claude (needs ANTHROPIC_API_KEY in .env.local; ~25 small API calls)
+ *   npm run eval:ai -- --gemini → also Gemini (needs GEMINI_API_KEY; ~30 small API calls)
+ *   npm run eval:ai -- --claude → also Claude (needs ANTHROPIC_API_KEY in .env.local; ~30 small API calls)
  */
 import { createRecord, step } from "../src/lib/domain/engine";
 import { normaliseInterpretation } from "../src/lib/domain/interpretation";
 import type { ReplyIntent } from "../src/lib/domain/types";
 import { SimulatedInterpreter, type ReplyInterpreter } from "../src/lib/server/adapters";
 import { ClaudeInterpreter, type Effort } from "../src/lib/server/claude-interpreter";
+import { DEFAULT_GEMINI_MODEL, GeminiInterpreter } from "../src/lib/server/gemini-interpreter";
 
 type Case = { text: string; intents: ReplyIntent[]; fee?: number | null };
 
@@ -74,6 +76,14 @@ async function main() {
     /* no .env.local is fine for the keyword run */
   }
   await score("Keyword reader (simulation)", new SimulatedInterpreter());
+  if (process.argv.includes("--gemini")) {
+    const key = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
+    if (!key) console.log("\nSkipping Gemini: GEMINI_API_KEY is not set (in .env.local or the environment).");
+    else {
+      const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+      await score(`Gemini (${model})`, new GeminiInterpreter({ apiKey: key, model }));
+    }
+  }
   if (process.argv.includes("--claude")) {
     const key = process.env.ANTHROPIC_API_KEY?.trim();
     if (!key) {

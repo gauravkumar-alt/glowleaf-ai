@@ -8,7 +8,7 @@ Automates creator outreach for Glowleaf: **Upload → Validate → Email → AI 
 npm install
 npm run dev        # http://localhost:3000
 npm test           # automated tests
-npm run eval:ai    # reply-reading accuracy on 25 realistic replies (add -- --claude to include Claude)
+npm run eval:ai    # reply-reading accuracy on 30 realistic replies (add -- --gemini or -- --claude to include an AI)
 npm run test-workbook -- you@gmail.com 3   # test workbook that only emails your own address
 npm run typecheck
 ```
@@ -21,7 +21,8 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 
 | Integration | Needed for | Credentials |
 |---|---|---|
-| Claude API | Understanding creator replies (works even while emails are simulated) | `ANTHROPIC_API_KEY` (optional: `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `AI_MODE=simulation` to force the keyword reader) |
+| Gemini API (default AI) | Understanding creator replies (works even while emails are simulated) | `GEMINI_API_KEY` (optional: `GEMINI_MODEL`, default `gemini-3.5-flash-lite`) |
+| Claude API (alternative AI) | Same, if you prefer Claude | `ANTHROPIC_API_KEY` (+ `AI_PROVIDER=claude` if both keys are set); `AI_MODE=simulation` forces the keyword reader |
 | Resend | Sending real emails and receiving replies (webhook) | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST` — step-by-step: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) |
 | Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` — step-by-step: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 
@@ -74,7 +75,7 @@ Simulation data lives in `data/glowleaf-store.json` (git-ignored) and survives r
 | Setting | Needed for |
 |---|---|
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Persistent storage (otherwise a temporary file) |
-| `ANTHROPIC_API_KEY` (+ optional `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `AI_MODE`) | Claude reads replies (otherwise the keyword reader) |
+| `GEMINI_API_KEY` (+ optional `GEMINI_MODEL`) — or `ANTHROPIC_API_KEY` | An AI reads replies (otherwise the keyword reader); `AI_PROVIDER` picks one if both are set |
 | `SIMULATION_MODE=false`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `EMAIL_ALLOWLIST` | Real email |
 | `CRON_SECRET` | Protects the daily follow-up job |
 | `APP_URL` (optional) | Link in escalation emails (defaults to the Vercel production URL) |

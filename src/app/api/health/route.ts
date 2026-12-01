@@ -26,7 +26,7 @@ export async function GET(req: Request) {
       ok: storage ? storage.ok : true,
       app: "glowleaf-ai",
       simulation: c.forceSimulation,
-      integrations: { ai: c.ai.mode, email: c.email.mode, storage: c.storage.mode },
+      integrations: { ai: c.ai.mode, aiProvider: c.ai.provider, aiModel: c.ai.mode === "live" ? c.ai.model : null, email: c.email.mode, storage: c.storage.mode },
       ...(storage ? { storageCheck: storage } : {}),
     },
     { status: storage && !storage.ok ? 503 : 200 },
