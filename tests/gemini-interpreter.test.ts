@@ -135,3 +135,26 @@ describe("AI provider selection", () => {
     expect(c.ai.model).toBe(model);
   });
 });
+
+describe("AI health check", () => {
+  const svc = (interpreter: ConstructorParameters<typeof CampaignService>[2]) =>
+    new CampaignService(new MemoryRepository(), new SimulatedMailer(), interpreter, { brandEmail: "b@x.com", followUpWaitMs: 1, allowInjectedInterpretation: false });
+
+  it("passes when the AI reads a clear acceptance correctly", async () => {
+    const { client } = fake(() => ok({ intent: "ACCEPT", requested_fee: null, reason: "yes", confidence: 0.98 }));
+    expect(await svc(new FallbackInterpreter(new GeminiInterpreter({ client }), new SimulatedInterpreter(), () => {})).aiHealth()).toMatchObject({ ok: true });
+  });
+
+  it("fails (and says why) when the AI call falls back to the keyword reader", async () => {
+    const { client } = fake(() => {
+      throw new ApiError({ message: "API key not valid", status: 403 });
+    });
+    const h = await svc(new FallbackInterpreter(new GeminiInterpreter({ client }), new SimulatedInterpreter(), () => {})).aiHealth();
+    expect(h.ok).toBe(false);
+    expect(h.detail).toMatch(/API key/);
+  });
+
+  it("reports the keyword reader when no AI key is set", async () => {
+    expect(await svc(new SimulatedInterpreter()).aiHealth()).toEqual({ ok: true, detail: "keyword reader (no AI key set)" });
+  });
+});

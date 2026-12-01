@@ -403,6 +403,30 @@ export class CampaignService {
     return this.repo.healthCheck();
   }
 
+  /**
+   * Asks the live AI reader to read one short sample reply. Confirms the key and model work
+   * (a failure would silently fall back to the keyword reader, which this detects).
+   */
+  async aiHealth(): Promise<{ ok: boolean; detail: string }> {
+    if (this.interpreter.mode !== "live") return { ok: true, detail: "keyword reader (no AI key set)" };
+    const creator = { creatorId: "HC", name: "Health Check", email: "hc@example.com", niche: "Skincare", standardFee: 12000, maxFee: 15000 };
+    const invitation = { inviteId: "HC-1", creatorId: "HC", campaign: "Health check", product: "Serum", deliverables: "1 Reel", postingDeadline: "2027-01-15", managerEmail: "m@example.com" };
+    const record = step(createRecord("HEALTH", creator, invitation, this.now()), { type: "START" }, this.ctx(this.now())).record;
+    const started = Date.now();
+    try {
+      const raw = (await this.interpreter.interpret("Yes, count me in!", record)) as { intent?: string; reason?: string } | null;
+      const ms = Date.now() - started;
+      if (typeof raw?.reason === "string" && raw.reason.startsWith("[keyword fallback")) {
+        return { ok: false, detail: `AI call failed, keyword reader used instead: ${raw.reason.slice(19, 200)}` };
+      }
+      return raw?.intent === "ACCEPT"
+        ? { ok: true, detail: `AI answered correctly in ${ms} ms` }
+        : { ok: false, detail: `AI answered ${raw?.intent ?? "nothing"} to a clear acceptance` };
+    } catch (e) {
+      return { ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   // ---------------------------------------------------------------- inbox
 
   /**
