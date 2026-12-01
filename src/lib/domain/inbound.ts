@@ -3,7 +3,8 @@
  * A message is processed only if it clearly belongs to one open invitation AND comes from
  * that invitation's creator — everything else is skipped with a reason.
  */
-import { threadRootId } from "./mail-ids";
+import { isTerminal } from "./engine";
+import { replyToken, threadRootId, tokenFromAddress } from "./mail-ids";
 import type { InvitationRecord } from "./types";
 
 export interface InboundEmail {
@@ -15,6 +16,8 @@ export interface InboundEmail {
   inReplyTo?: string | null;
   references?: string[];
   headers?: Record<string, string>;
+  /** Addresses the email was sent to (used to read the per-invitation reply token). */
+  to?: string[];
 }
 
 export type InboundDecision =
@@ -77,33 +80,85 @@ export function isAutomated(e: InboundEmail): string | null {
   if (h["x-autoreply"] || h["x-autorespond"] || h["x-auto-response-suppress"]?.includes("all")) return "automatic reply";
   if (["bulk", "junk", "auto_reply", "list"].includes(h["precedence"] ?? "")) return `automatic/bulk mail (Precedence: ${h["precedence"]})`;
   if (/^(mailer-daemon|postmaster)@/i.test(e.from)) return "delivery failure notice";
+  if (/^\s*(automatic reply|auto[- ]?reply|autoreply|out of (the )?office|ooo\b|away from (the )?office|on (annual )?leave|vacation reply|abwesenheit|r[ée]ponse automatique)/i.test(e.subject)) {
+    return "automatic reply (out of office)";
+  }
+  if (/^(undeliverable|delivery status notification|mail delivery failed|returned mail)/i.test(e.subject)) return "delivery failure notice";
   return null;
 }
 
+export interface CampaignCandidates {
+  campaignId: string;
+  records: InvitationRecord[];
+}
+
+export type InboundMatch =
+  | { action: "SKIP"; reason: string }
+  | { action: "REPLY"; campaignId: string; inviteId: string; body: string; matchedBy: "reply-address" | "thread" | "subject" | "sender" }
+  | { action: "REVIEW"; reason: string; body: string; suggestions: { campaignId: string; inviteId: string }[] };
+
+const ref = (r: InvitationRecord) => ({ campaignId: r.campaignId, inviteId: r.inviteId });
+
 /**
- * Decides what to do with one inbox message for the given campaign.
- * Matches by [INVITE-ID] in the subject, or by the email thread if the subject was edited.
+ * Ties a received email to exactly one invitation across ALL campaigns, or sends it for human
+ * review. It never guesses. Order of evidence:
+ *   1. the per-invitation reply address it was sent to   2. the email thread
+ *   3. [INVITE-ID] in the subject + sender is that creator   4. sender alone, only if they have exactly one open invitation
+ * A match whose sender is not the invitation's creator always goes to review.
  */
-export function classifyInbound(e: InboundEmail, records: InvitationRecord[], brandEmail: string): InboundDecision {
+export function matchInbound(e: InboundEmail, campaigns: CampaignCandidates[], brandEmail: string): InboundMatch {
   if (sameMailbox(e.from, brandEmail)) return { action: "SKIP", reason: "sent by Glowleaf itself" };
   const automated = isAutomated(e);
   if (automated) return { action: "SKIP", reason: automated };
-
-  const byId = new Map(records.map((r) => [r.inviteId, r]));
-  let record = (() => {
-    const id = extractInviteId(e.subject);
-    return id ? byId.get(id) : undefined;
-  })();
-  if (!record) {
-    const refs = new Set([e.inReplyTo ?? "", ...(e.references ?? [])].filter(Boolean));
-    record = records.find((r) => refs.has(threadRootId(`${r.campaignId}:${r.inviteId}`)));
-  }
-  if (!record) return { action: "SKIP", reason: "not about an invitation in this campaign" };
-
-  if (!sameMailbox(e.from, record.creator.email)) {
-    return { action: "SKIP", reason: `sender ${e.from} is not ${record.inviteId}'s creator` };
-  }
   const body = stripQuotedReply(e.text);
   if (!body) return { action: "SKIP", reason: "empty reply" };
-  return { action: "REPLY", inviteId: record.inviteId, body };
+
+  const all = campaigns.flatMap((c) => c.records);
+  const fromCreator = (r: InvitationRecord) => sameMailbox(e.from, r.creator.email);
+  const accept = (r: InvitationRecord, matchedBy: "reply-address" | "thread" | "subject" | "sender"): InboundMatch =>
+    fromCreator(r)
+      ? { action: "REPLY", campaignId: r.campaignId, inviteId: r.inviteId, body, matchedBy }
+      : { action: "REVIEW", reason: `Sent from ${e.from}, not ${r.inviteId}'s creator address (${r.creator.email}).`, body, suggestions: [ref(r)] };
+
+  // 1. Per-invitation reply address
+  const tokens = new Set((e.to ?? []).map(tokenFromAddress).filter((t): t is string => Boolean(t)));
+  if (tokens.size) {
+    const hit = all.find((r) => tokens.has(replyToken(`${r.campaignId}:${r.inviteId}`)));
+    if (hit) return accept(hit, "reply-address");
+  }
+
+  // 2. Email thread (In-Reply-To / References pointing at our first offer)
+  const refs = new Set([e.inReplyTo ?? "", ...(e.references ?? [])].filter(Boolean));
+  if (refs.size) {
+    const hit = all.find((r) => refs.has(threadRootId(`${r.campaignId}:${r.inviteId}`)));
+    if (hit) return accept(hit, "thread");
+  }
+
+  // 3. [INVITE-ID] in the subject
+  const id = extractInviteId(e.subject);
+  if (id) {
+    const withId = all.filter((r) => r.inviteId === id);
+    const bySender = withId.filter(fromCreator);
+    if (bySender.length === 1) return accept(bySender[0], "subject");
+    if (bySender.length > 1) {
+      const open = bySender.filter((r) => !isTerminal(r.status));
+      if (open.length === 1) return accept(open[0], "subject");
+      return { action: "REVIEW", reason: `${id} exists in ${bySender.length} campaigns for this creator; cannot tell which one.`, body, suggestions: bySender.map(ref) };
+    }
+    if (withId.length > 0) {
+      return { action: "REVIEW", reason: `Subject mentions ${id}, but ${e.from} is not that invitation's creator.`, body, suggestions: withId.map(ref) };
+    }
+    // The subject names an invitation that does not exist: a conflicting signal, so never fall back to guessing.
+    const theirs = all.filter(fromCreator);
+    return { action: "REVIEW", reason: `Subject mentions ${id}, which is not an invitation in any recent campaign.`, body, suggestions: theirs.map(ref) };
+  }
+
+  // 4. Sender alone — only when they have exactly one open invitation
+  const senders = all.filter(fromCreator);
+  const open = senders.filter((r) => !isTerminal(r.status));
+  if (open.length === 1) return { action: "REPLY", campaignId: open[0].campaignId, inviteId: open[0].inviteId, body, matchedBy: "sender" };
+  if (senders.length > 0) {
+    return { action: "REVIEW", reason: `Known creator (${e.from}), but the email does not say which of their invitations it is about.`, body, suggestions: (open.length ? open : senders).map(ref) };
+  }
+  return { action: "REVIEW", reason: `Could not match ${e.from} to any invitation.`, body, suggestions: [] };
 }

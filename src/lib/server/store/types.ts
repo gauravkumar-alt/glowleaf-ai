@@ -11,6 +11,23 @@ export interface StoredCampaign {
   status: "ACTIVE" | "COMPLETED";
   completedAt: string | null;
   summarySentAt: string | null;
+  /** Received emails that could not be matched safely and wait for a human decision. */
+  reviewQueue?: ReviewItem[];
+}
+
+export interface ReviewItem {
+  /** The email's Message-ID (also used to ignore duplicate deliveries). */
+  id: string;
+  receivedAt: string;
+  from: string;
+  subject: string;
+  /** The creator's new text (quoted history and signature removed). */
+  body: string;
+  reason: string;
+  suggestions: { campaignId: string; inviteId: string }[];
+  status: "OPEN" | "ASSIGNED" | "DISMISSED";
+  resolvedAt?: string;
+  resolution?: string;
 }
 
 export type OutboxStatus = "PENDING" | "SENDING" | "SENT" | "FAILED";
@@ -53,6 +70,8 @@ export interface Repository {
   createCampaign(c: StoredCampaign, records: InvitationRecord[], outbox: OutboxEntry[]): Promise<void>;
   getCampaign(id: string): Promise<StoredCampaign | null>;
   getLatestCampaign(): Promise<StoredCampaign | null>;
+  /** Most recent campaigns first. */
+  listCampaigns(limit: number): Promise<StoredCampaign[]>;
   updateCampaign(c: StoredCampaign): Promise<void>;
 
   listRecords(campaignId: string): Promise<InvitationRecord[]>;

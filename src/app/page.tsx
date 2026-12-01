@@ -2,6 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
 import { budgetSummary, deliveryStats, recentActivity, RULE_LABELS } from "@/lib/domain/dashboard";
 import { RetryEmailsButton } from "@/components/RetryEmailsButton";
+import { NeedsReviewCard, type InviteOption } from "@/components/NeedsReviewCard";
 import type { InvitationStatus } from "@/lib/domain/types";
 import { inr, relativeTime } from "@/lib/format";
 import { CheckInboxButton } from "@/components/CheckInboxButton";
@@ -52,6 +53,15 @@ export default async function OverviewPage() {
 
   const { campaign, records, stats: s } = view;
   const report = (await getService().getReport(campaign.id))!;
+  const reviewItems = await getService().listReviewItems();
+  const reviewOptions: InviteOption[] = [];
+  if (reviewItems.length) {
+    const ids = [...new Set([campaign.id, ...reviewItems.flatMap((i) => i.suggestions.map((s) => s.campaignId))])];
+    for (const id of ids) {
+      const v = await getService().getCampaignView(id);
+      if (v) for (const r of v.records) reviewOptions.push({ campaignId: id, campaignName: v.campaign.name, inviteId: r.inviteId, creator: r.creator.name });
+    }
+  }
   const delivery = deliveryStats(
     (await getService().listOutbox(campaign.id)).map((o) => ({
       key: o.key,
@@ -107,6 +117,8 @@ export default async function OverviewPage() {
           </Link>
         </div>
       </header>
+
+      {reviewItems.length > 0 && <NeedsReviewCard items={reviewItems} options={reviewOptions} />}
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {kpis.map((k) => {

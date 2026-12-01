@@ -8,13 +8,13 @@ import { buildSummaryEmails, isCampaignComplete, SUMMARY_SUBJECT, summaryLine } 
 import { DEMO_SCRIPT, simReplyText, type SimAction } from "@/lib/domain/sim-scenarios";
 import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
 import { validateWorkbookBuffer, type WorkbookValidationResult } from "@/lib/domain/workbook";
-import { classifyInbound, stripQuotedReply } from "@/lib/domain/inbound";
+import { matchInbound, sameMailbox, stripQuotedReply, type CampaignCandidates } from "@/lib/domain/inbound";
 import { groundInterpretation } from "@/lib/domain/interpretation";
 import { simulateInterpretation } from "@/lib/domain/sim-interpreter";
 import type { Mailer, ReplyInterpreter } from "./adapters";
 import type { InboundEmail } from "@/lib/domain/inbound";
 import type { InboxReader } from "./inbox";
-import { ConflictError, type OutboxEntry, type Repository, type StoredCampaign } from "./store/types";
+import { ConflictError, type OutboxEntry, type Repository, type ReviewItem, type StoredCampaign } from "./store/types";
 
 export interface ServiceOptions {
   brandEmail: string;
@@ -28,16 +28,24 @@ export interface ServiceOptions {
 }
 
 type InboundOutcome =
-  | { kind: "processed"; item: InboxPollResult["processed"][number] }
+  | { kind: "processed"; items: InboxPollResult["processed"] }
   | { kind: "duplicate" }
+  | { kind: "review"; reason: string }
   | { kind: "skipped"; reason: string };
 
 export interface InboxPollResult {
   checked: number;
-  processed: { inviteId: string; rule: string; summary: string }[];
+  processed: { inviteId: string; campaignId: string; rule: string; summary: string }[];
   alreadyProcessed: number;
+  /** Emails that could not be matched safely and were put in the needs-review list. */
+  needsReview: { from: string; subject: string; reason: string }[];
+  /** Ignored on purpose: auto-replies, bounces, our own emails, empty replies. */
   skipped: { from: string; subject: string; reason: string }[];
 }
+
+const emptyPollResult = (checked: number): InboxPollResult => ({ checked, processed: [], alreadyProcessed: 0, needsReview: [], skipped: [] });
+/** How many recent campaigns replies are matched against (covers late replies and opt-outs). */
+const MATCH_CAMPAIGNS = 20;
 
 const SEND_LEASE_MS = 2 * 60_000;
 /** Outbox entries for campaign-level emails (the summary) use this in place of an invitation ID. */
@@ -346,41 +354,139 @@ export class CampaignService {
    * Reads recent received emails and feeds every genuine creator reply to the rules engine.
    * Safe to run as often as you like: each email is processed once (matched by Message-ID).
    */
-  async pollInbox(campaignId?: string): Promise<InboxPollResult | { skipped: string }> {
+  async pollInbox(): Promise<InboxPollResult | { skipped: string }> {
     if (!this.opts.inbox) return { skipped: "Inbox reading is off in simulation mode." };
-    const campaign = campaignId ? await this.repo.getCampaign(campaignId) : await this.repo.getLatestCampaign();
-    if (!campaign) return { skipped: "No campaign yet." };
-    const since = new Date(Date.parse(campaign.createdAt) - 24 * 3_600_000);
-    const known = new Set((await this.repo.listRecords(campaign.id)).flatMap((r) => r.messages.map((m) => m.id)));
-    const emails = await this.opts.inbox.fetchSince(since, 50, known);
-    const result: InboxPollResult = { checked: emails.length, processed: [], alreadyProcessed: 0, skipped: [] };
-    for (const email of emails) this.addOutcome(result, email, await this.processInbound(campaign.id, email));
+    const campaigns = await this.repo.listCampaigns(MATCH_CAMPAIGNS);
+    if (!campaigns.length) return { skipped: "No campaign yet." };
+    const oldest = campaigns.reduce((m, c) => Math.min(m, Date.parse(c.createdAt)), Date.now());
+    const known = await this.knownInboundIds(campaigns);
+    const emails = await this.opts.inbox.fetchSince(new Date(oldest - 24 * 3_600_000), 50, known);
+    const result = emptyPollResult(emails.length);
+    for (const email of emails) this.addOutcome(result, email, await this.processInbound(email));
     return result;
   }
 
-  /** One received email (e.g. from the Resend webhook) for the latest campaign. Idempotent. */
+  /** One received email (e.g. from the Resend webhook), matched across all campaigns. Idempotent. */
   async handleInboundEmail(email: InboundEmail): Promise<InboxPollResult | { skipped: string }> {
-    const campaign = await this.repo.getLatestCampaign();
-    if (!campaign) return { skipped: "No campaign yet." };
-    const result: InboxPollResult = { checked: 1, processed: [], alreadyProcessed: 0, skipped: [] };
-    this.addOutcome(result, email, await this.processInbound(campaign.id, email));
+    const result = emptyPollResult(1);
+    this.addOutcome(result, email, await this.processInbound(email));
     return result;
+  }
+
+  // ---------------------------------------------------------------- needs review
+
+  /** Open review items across recent campaigns, newest first. */
+  async listReviewItems(): Promise<(ReviewItem & { queueCampaignId: string })[]> {
+    const campaigns = await this.repo.listCampaigns(MATCH_CAMPAIGNS);
+    return campaigns
+      .flatMap((c) => (c.reviewQueue ?? []).filter((i) => i.status === "OPEN").map((i) => ({ ...i, queueCampaignId: c.id })))
+      .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
+  }
+
+  /** A human decided which invitation the email belongs to: process it as that creator's reply. */
+  async assignReviewItem(itemId: string, target: { campaignId: string; inviteId: string }) {
+    const { campaign, item } = await this.requireReviewItem(itemId);
+    if (!(await this.repo.getRecord(target.campaignId, target.inviteId))) throw new NotFoundError(`Invitation ${target.inviteId} in campaign ${target.campaignId}`);
+    const res = await this.handleReply(target.campaignId, target.inviteId, { body: item.body, messageId: item.id });
+    await this.updateReviewItem(campaign.id, item.id, { status: "ASSIGNED", resolution: `Assigned to ${target.inviteId} (${target.campaignId}): ${res.decision.summary}` });
+    return res;
+  }
+
+  async dismissReviewItem(itemId: string) {
+    const { campaign, item } = await this.requireReviewItem(itemId);
+    await this.updateReviewItem(campaign.id, item.id, { status: "DISMISSED", resolution: "Dismissed by manager" });
+    return { dismissed: item.id };
+  }
+
+  // ---------------------------------------------------------------- inbound internals
+
+  private async candidates(): Promise<{ campaigns: StoredCampaign[]; byCampaign: CampaignCandidates[] }> {
+    const campaigns = await this.repo.listCampaigns(MATCH_CAMPAIGNS);
+    const byCampaign = await Promise.all(campaigns.map(async (c) => ({ campaignId: c.id, records: await this.repo.listRecords(c.id) })));
+    return { campaigns, byCampaign };
+  }
+
+  private async knownInboundIds(campaigns: StoredCampaign[]): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const c of campaigns) {
+      for (const r of await this.repo.listRecords(c.id)) for (const m of r.messages) ids.add(m.id);
+      for (const i of c.reviewQueue ?? []) ids.add(i.id);
+    }
+    return ids;
   }
 
   private addOutcome(result: InboxPollResult, email: InboundEmail, o: InboundOutcome) {
-    if (o.kind === "processed") result.processed.push(o.item);
+    if (o.kind === "processed") result.processed.push(...o.items);
     else if (o.kind === "duplicate") result.alreadyProcessed++;
+    else if (o.kind === "review") result.needsReview.push({ from: email.from, subject: email.subject, reason: o.reason });
     else result.skipped.push({ from: email.from, subject: email.subject, reason: o.reason });
   }
 
-  private async processInbound(campaignId: string, email: InboundEmail): Promise<InboundOutcome> {
-    const records = await this.repo.listRecords(campaignId);
-    const decision = classifyInbound(email, records, this.opts.brandEmail);
-    if (decision.action === "SKIP") return { kind: "skipped", reason: decision.reason };
-    const record = records.find((r) => r.inviteId === decision.inviteId)!;
-    if (record.messages.some((m) => m.id === email.messageId)) return { kind: "duplicate" };
-    const res = await this.handleReply(campaignId, decision.inviteId, { body: decision.body, messageId: email.messageId });
-    return { kind: "processed", item: { inviteId: decision.inviteId, rule: res.decision.rule, summary: res.decision.summary } };
+  private async processInbound(email: InboundEmail): Promise<InboundOutcome> {
+    const { campaigns, byCampaign } = await this.candidates();
+    if (!campaigns.length) return { kind: "skipped", reason: "No campaign yet." };
+    const all = byCampaign.flatMap((c) => c.records);
+    if (all.some((r) => r.messages.some((m) => m.id === email.messageId)) || campaigns.some((c) => (c.reviewQueue ?? []).some((i) => i.id === email.messageId))) {
+      return { kind: "duplicate" };
+    }
+
+    const match = matchInbound(email, byCampaign, this.opts.brandEmail);
+    if (match.action === "SKIP") return { kind: "skipped", reason: match.reason };
+
+    if (match.action === "REPLY") {
+      const res = await this.handleReply(match.campaignId, match.inviteId, { body: match.body, messageId: email.messageId });
+      return { kind: "processed", items: [{ inviteId: match.inviteId, campaignId: match.campaignId, rule: res.decision.rule, summary: `${res.decision.summary} (matched by ${match.matchedBy})` }] };
+    }
+
+    // Could not be matched safely. An opt-out from a known creator is still honoured everywhere.
+    if (simulateInterpretation(match.body).intent === "OPT_OUT") {
+      const theirs = all.filter((r) => sameMailbox(email.from, r.creator.email));
+      if (theirs.length) {
+        const items = [];
+        for (const r of theirs) {
+          const res = await this.handleReply(r.campaignId, r.inviteId, { body: match.body, messageId: email.messageId });
+          items.push({ inviteId: r.inviteId, campaignId: r.campaignId, rule: res.decision.rule, summary: "Opt-out applied to every invitation for this creator" });
+        }
+        return { kind: "processed", items };
+      }
+    }
+
+    const queueCampaignId = match.suggestions[0]?.campaignId ?? campaigns[0].id;
+    await this.addReviewItem(queueCampaignId, {
+      id: email.messageId,
+      receivedAt: email.date || this.now(),
+      from: email.from,
+      subject: email.subject,
+      body: match.body,
+      reason: match.reason,
+      suggestions: match.suggestions,
+      status: "OPEN",
+    });
+    return { kind: "review", reason: match.reason };
+  }
+
+  private async addReviewItem(campaignId: string, item: ReviewItem) {
+    const c = await this.repo.getCampaign(campaignId);
+    if (!c || (c.reviewQueue ?? []).some((i) => i.id === item.id)) return;
+    await this.repo.updateCampaign({ ...c, reviewQueue: [...(c.reviewQueue ?? []), item] });
+  }
+
+  private async updateReviewItem(campaignId: string, itemId: string, patch: Partial<ReviewItem>) {
+    const c = await this.repo.getCampaign(campaignId);
+    if (!c) return;
+    const reviewQueue = (c.reviewQueue ?? []).map((i) => (i.id === itemId ? { ...i, ...patch, resolvedAt: this.now() } : i));
+    await this.repo.updateCampaign({ ...c, reviewQueue });
+  }
+
+  private async requireReviewItem(itemId: string) {
+    for (const campaign of await this.repo.listCampaigns(MATCH_CAMPAIGNS)) {
+      const item = (campaign.reviewQueue ?? []).find((i) => i.id === itemId);
+      if (item) {
+        if (item.status !== "OPEN") throw new ConflictError(`Review item already ${item.status.toLowerCase()}.`);
+        return { campaign, item };
+      }
+    }
+    throw new NotFoundError(`Review item ${itemId}`);
   }
 
   // ---------------------------------------------------------------- report

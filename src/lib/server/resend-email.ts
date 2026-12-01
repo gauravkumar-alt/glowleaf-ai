@@ -4,6 +4,7 @@
  */
 import { Resend } from "resend";
 import type { InboundEmail } from "@/lib/domain/inbound";
+import { replyAddressFor } from "@/lib/domain/mail-ids";
 import type { EmailMessage } from "@/lib/domain/types";
 import { SendError, type Mailer } from "./adapters";
 import { isAllowed } from "./allowlist";
@@ -50,7 +51,8 @@ export class ResendMailer implements Mailer {
         to: email.to,
         subject: email.subject,
         text: email.body,
-        ...(this.opts.replyTo ? { replyTo: this.opts.replyTo } : {}),
+        // Creator emails get a reply address unique to their invitation; manager emails use the base address.
+        ...(this.opts.replyTo ? { replyTo: email.threadId ? replyAddressFor(this.opts.replyTo, email.threadId) : this.opts.replyTo } : {}),
         headers: { "X-Glowleaf-Key": key },
       },
       // Resend refuses a repeat of the same key for 24h, so a retried send can't create a second email.
@@ -77,6 +79,7 @@ export function toInboundEmail(e: Received): InboundEmail {
     inReplyTo: headers["in-reply-to"] ?? null,
     references: (headers["references"] ?? "").split(/\s+/).filter(Boolean),
     headers,
+    to: [...(e.to ?? []), ...(e.received_for ?? [])].map(bareAddress),
   };
 }
 

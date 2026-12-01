@@ -69,6 +69,12 @@ export class SupabaseRepository implements Repository {
     return (data?.data as StoredCampaign | undefined) ?? null;
   }
 
+  async listCampaigns(limit: number) {
+    const { data, error } = await this.db.from(T.campaigns).select("data").order("seq", { ascending: false }).limit(limit);
+    check(error, "list campaigns");
+    return (data ?? []).map((r) => r.data as StoredCampaign);
+  }
+
   async updateCampaign(c: StoredCampaign) {
     const { data, error } = await this.db.from(T.campaigns).update({ data: c, status: c.status, name: c.name }).eq("id", c.id).select("id");
     check(error, "update campaign");

@@ -47,6 +47,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | `POST /api/campaigns/:id/demo` | Simulation only: scripted outcome for every open invitation |
 | `POST /api/simulation/reset` | Simulation only: wipe all data |
 | `POST /api/inbox/poll` | Live email: fetch new replies received by Resend and process them (idempotent backup to the webhook) |
+| `GET /api/review` · `POST /api/review` | Replies that could not be matched safely; `assign` one to an invitation or `dismiss` it |
 | `POST /api/webhooks/resend` | Resend `email.received` webhook (Svix-signed); processes the reply instantly |
 
 The app has no logins or passwords. With real email on, `EMAIL_ALLOWLIST` limits who can receive email.

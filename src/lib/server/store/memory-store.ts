@@ -45,6 +45,10 @@ export class MemoryRepository implements Repository {
     return this.tx((d) => clone(d.campaigns.at(-1) ?? null), false);
   }
 
+  listCampaigns(limit: number) {
+    return this.tx((d) => clone([...d.campaigns].reverse().slice(0, limit)), false);
+  }
+
   updateCampaign(c: StoredCampaign) {
     return this.tx((d) => {
       const i = d.campaigns.findIndex((x) => x.id === c.id);

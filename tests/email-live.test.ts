@@ -1,7 +1,7 @@
 /** Real-email pieces tested without Resend: a fake client records exactly what would be sent. */
 import { describe, expect, it, vi } from "vitest";
 import { extractInviteId, isAutomated, sameMailbox, stripQuotedReply, type InboundEmail } from "@/lib/domain/inbound";
-import { threadRootId } from "@/lib/domain/mail-ids";
+import { replyAddressFor, threadRootId } from "@/lib/domain/mail-ids";
 import { buildWorkbookBytes, sampleSheets } from "@/lib/domain/sample-workbook";
 import type { EmailMessage } from "@/lib/domain/types";
 import { loadConfig } from "@/lib/config";
@@ -50,10 +50,14 @@ describe("ResendMailer", () => {
       to: "aanya@example.com",
       subject: "[INV-001] Glowleaf Creator Collaboration",
       text: "Hi Aanya,\n\nFee offered: ₹12,000",
-      replyTo: "replies@abc.resend.app",
+      replyTo: replyAddressFor("replies@abc.resend.app", "CMP-1:INV-001"), // unique per invitation
       headers: { "X-Glowleaf-Key": "CMP-1:INV-001:1:INITIAL_OFFER" },
     });
     expect(options).toEqual({ idempotencyKey: "CMP-1:INV-001:1:INITIAL_OFFER" }); // Resend-side duplicate protection
+    expect(payload.replyTo).toMatch(/^replies-[0-9a-f]{12}@abc\.resend\.app$/);
+    // Manager emails (no thread) use the shared reply address
+    await m.send(email({ audience: "MANAGER", kind: "ESCALATION", threadId: undefined, idempotencyKey: "k2" }));
+    expect((send.mock.calls[1] as unknown as [Record<string, unknown>])[0].replyTo).toBe("replies@abc.resend.app");
   });
 
   it("throws Resend's error so the outbox retries later", async () => {
@@ -240,28 +244,29 @@ describe("pollInbox", () => {
     expect(res).toMatchObject({ processed: [{ inviteId: "INV-001", rule: "R6_DECLINE_REJECTED" }] });
   });
 
-  it("skips impostors, auto-replies, its own emails and unrelated mail", async () => {
+  it("ignores auto-replies and its own emails; sends impostors and unmatched mail to review (never guesses)", async () => {
     const { svc, inbox, mailer } = await liveSetup();
     const before = mailer.sent.length;
     inbox.emails = [
       msg({ messageId: "<a>", from: "attacker@evil.com", text: "Yes, ₹15,000 works" }),
       msg({ messageId: "<b>", headers: { "Auto-Submitted": "auto-replied" }, text: "I'm out of office" }),
       msg({ messageId: "<c>", from: "glowleaf.partnerships@gmail.com" }),
-      msg({ messageId: "<d>", subject: "Your Amazon order", text: "shipped" }),
+      msg({ messageId: "<d>", from: "deals@shop.example", subject: "Your order shipped", text: "shipped" }),
       msg({ messageId: "<e>", subject: "Re: [INV-999] x" }),
+      msg({ messageId: "<f>", subject: "Automatic reply: [INV-001] Glowleaf Creator Collaboration", text: "I am away" }),
     ];
     const res = await svc.pollInbox();
-    expect(res).toMatchObject({ checked: 5, processed: [] });
-    if ("skipped" in res && Array.isArray(res.skipped)) {
-      expect(res.skipped.map((s) => s.reason)).toEqual([
-        "sender attacker@evil.com is not INV-001's creator",
-        "automatic reply (Auto-Submitted)",
-        "sent by Glowleaf itself",
-        "not about an invitation in this campaign",
-        "not about an invitation in this campaign",
+    expect(res).toMatchObject({ checked: 6, processed: [] });
+    if ("needsReview" in res) {
+      expect(res.skipped.map((x) => x.reason)).toEqual(["automatic reply (Auto-Submitted)", "sent by Glowleaf itself", "automatic reply (out of office)"]);
+      expect(res.needsReview.map((x) => x.reason)).toEqual([
+        "Subject mentions INV-001, but attacker@evil.com is not that invitation's creator.",
+        "Could not match deals@shop.example to any invitation.",
+        "Subject mentions INV-999, which is not an invitation in any recent campaign.",
       ]);
     }
     expect(mailer.sent.length).toBe(before);
+    expect(await svc.listReviewItems()).toHaveLength(3);
   });
 
   it("accepts replies from a Gmail plus-address of the creator", async () => {
