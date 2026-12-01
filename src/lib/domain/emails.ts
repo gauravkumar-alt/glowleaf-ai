@@ -112,7 +112,7 @@ Thanks for your reply. Your request needs a quick review by our brand team, and 
 ${SIGN_OFF}`;
 }
 
-export function escalationBody(r: InvitationRecord, creatorReply: string, reason: string) {
+export function escalationBody(r: InvitationRecord, creatorReply: string, reason: string, appUrl?: string) {
   const history = r.messages
     .filter((m) => m.audience === "CREATOR")
     .map((m) => `--- ${m.sentAt} · ${m.direction === "INBOUND" ? "Creator" : "Glowleaf"} (${m.kind})\n${m.body}`)
@@ -131,7 +131,9 @@ Creator's reply:
 ${creatorReply}
 
 Decision required:
-Decide whether to accept, decline or modify the requested terms, then reply to the creator directly. The agent will not email this creator again.
+Decide whether to accept, decline or modify the requested terms, then reply to the creator directly. The agent will not email this creator again.${
+    appUrl ? `\nReview and record your decision: ${appUrl.replace(/\/+$/, "")}/tracker/${encodeURIComponent(r.inviteId)}` : ""
+  }
 
 Conversation history:
 ${history || "(none)"}`;

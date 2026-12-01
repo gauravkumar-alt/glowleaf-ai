@@ -19,6 +19,8 @@ export const RULE_LABELS: Record<RuleId, string> = {
   IGNORED_DUPLICATE: "Duplicate ignored",
   IGNORED_NOT_STARTED: "Ignored",
   IGNORED_ALREADY_STARTED: "Already started",
+  MANAGER_DECISION_RECORDED: "Manager decision",
+  IGNORED_NOT_ESCALATED: "Ignored",
 };
 
 export interface ActivityItem extends Decision {

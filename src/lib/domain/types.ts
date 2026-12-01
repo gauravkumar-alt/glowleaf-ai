@@ -112,11 +112,13 @@ export type RuleId =
   | "IGNORED_TERMINAL"
   | "IGNORED_DUPLICATE"
   | "IGNORED_NOT_STARTED"
-  | "IGNORED_ALREADY_STARTED";
+  | "IGNORED_ALREADY_STARTED"
+  | "MANAGER_DECISION_RECORDED"
+  | "IGNORED_NOT_ESCALATED";
 
 export interface Decision {
   at: string;
-  event: "START" | "REPLY" | "NO_REPLY_TIMEOUT";
+  event: "START" | "REPLY" | "NO_REPLY_TIMEOUT" | "MANAGER_DECISION";
   rule: RuleId;
   summary: string;
   intent?: ReplyIntent;
@@ -154,4 +156,19 @@ export interface InvitationRecord {
   updatedAt: string;
   /** Optimistic-concurrency counter, incremented by the store on every save. */
   version: number;
+  /**
+   * The brand manager's decision on an escalated invitation, recorded for the team.
+   * Informational only: the agent never emails or negotiates based on it, and the status stays ESCALATED.
+   */
+  escalationDecision?: EscalationDecision | null;
+}
+
+export type EscalationOutcome = "APPROVED" | "REJECTED" | "OTHER";
+
+export interface EscalationDecision {
+  outcome: EscalationOutcome;
+  note: string;
+  /** Fee the manager agreed directly with the creator, if any (may differ from the agent's limits). */
+  agreedFee: number | null;
+  decidedAt: string;
 }

@@ -43,7 +43,11 @@ export function getService(): CampaignService {
     : new SimulatedMailer();
   g[INBOX] = inbox;
 
+  const appUrl =
+    process.env.APP_URL?.trim() || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined);
+
   g[KEY] = new CampaignService(repo, mailer, interpreter, {
+    appUrl,
     inbox,
     brandEmail: config.email.from ? bareAddress(config.email.from) : "partnerships@glowleaf.example.com",
     followUpWaitMs: (Number.isFinite(hours) && hours > 0 ? hours : 72) * 3_600_000,

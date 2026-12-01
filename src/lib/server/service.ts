@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRecord, isFollowUpDue, isTerminal, step, type EngineEvent, type EngineResult } from "@/lib/domain/engine";
 import { buildSummaryEmails, isCampaignComplete, SUMMARY_SUBJECT, summaryLine } from "@/lib/domain/report";
 import { DEMO_SCRIPT, simReplyText, type SimAction } from "@/lib/domain/sim-scenarios";
-import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
+import type { EmailMessage, EscalationOutcome, InvitationRecord } from "@/lib/domain/types";
 import { explain, validateWorkbookBuffer, type ValidationIssue, type WorkbookValidationResult } from "@/lib/domain/workbook";
 import { matchInbound, sameMailbox, stripQuotedReply, type CampaignCandidates } from "@/lib/domain/inbound";
 import { groundInterpretation } from "@/lib/domain/interpretation";
@@ -24,6 +24,8 @@ export interface ServiceOptions {
   allowInjectedInterpretation: boolean;
   /** Where creator replies are read from (Resend inbound in live mode). Absent in simulation. */
   inbox?: InboxReader;
+  /** Public dashboard URL (used for links in escalation emails). */
+  appUrl?: string;
   now?: () => string;
 }
 
@@ -248,6 +250,18 @@ export class CampaignService {
       }
       return { type: "REPLY", messageId, body, interpretation };
     });
+  }
+
+  /**
+   * The brand manager records their decision on an escalated invitation. Stored for the team only:
+   * no email is sent, the status stays ESCALATED, and the final summary is unaffected.
+   */
+  async recordEscalationDecision(
+    campaignId: string,
+    inviteId: string,
+    input: { outcome: EscalationOutcome; note: string; agreedFee: number | null },
+  ): Promise<EngineResult> {
+    return this.applyEvent(campaignId, inviteId, async () => ({ type: "MANAGER_DECISION", ...input }));
   }
 
   async handleTimeout(campaignId: string, inviteId: string): Promise<EngineResult> {
@@ -561,7 +575,7 @@ export class CampaignService {
   // ---------------------------------------------------------------- internals
 
   private ctx(now: string) {
-    return { now, brandEmail: this.opts.brandEmail };
+    return { now, brandEmail: this.opts.brandEmail, appUrl: this.opts.appUrl };
   }
 
   private toOutbox(campaignId: string, inviteId: string, email: EmailMessage, now: string): OutboxEntry {

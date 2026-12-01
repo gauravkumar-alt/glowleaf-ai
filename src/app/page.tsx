@@ -76,7 +76,8 @@ export default async function OverviewPage() {
   const budget = budgetSummary(records);
   const activity = recentActivity(records, 8);
   const now = Date.now();
-  const attention = records.filter((r) => r.status === "ESCALATED");
+  // Undecided escalations first, then decided ones.
+  const attention = records.filter((r) => r.status === "ESCALATED").sort((a, b) => Number(Boolean(a.escalationDecision)) - Number(Boolean(b.escalationDecision)));
   const inFlight = records.filter((r) => r.status === "NEGOTIATING");
 
   const kpis: { label: string; value: string; status?: InvitationStatus; tone?: string; sub?: string }[] = [
@@ -84,7 +85,13 @@ export default async function OverviewPage() {
     { label: "Confirmed", value: String(s.confirmed), status: "CONFIRMED", tone: "text-leaf-700", sub: inr(s.committedSpend) },
     { label: "Declined", value: String(s.declined), status: "DECLINED", tone: "text-rose-700" },
     { label: "No response", value: String(s.noResponse), status: "NO_RESPONSE", tone: "text-stone-600" },
-    { label: "Escalations", value: String(s.escalated), status: "ESCALATED", tone: "text-amber-700", sub: s.escalated ? "need a decision" : undefined },
+    {
+      label: "Escalations",
+      value: String(s.escalated),
+      status: "ESCALATED",
+      tone: "text-amber-700",
+      sub: s.escalated ? `${records.filter((r) => r.status === "ESCALATED" && !r.escalationDecision).length} awaiting decision` : undefined,
+    },
     { label: "Completion", value: `${s.completionPct}%`, sub: `${s.resolved} of ${s.total} resolved` },
   ];
 
@@ -267,7 +274,9 @@ export default async function OverviewPage() {
                         <span className="font-mono text-xs text-stone-500">{r.inviteId}</span> · {r.creator.name}
                       </span>
                       <span className="block truncate text-xs text-stone-500">
-                        {r.status === "ESCALATED" ? r.escalationReason : r.lastActivity}
+                        {r.status === "ESCALATED"
+                          ? `${r.escalationDecision ? "Decided" : "Awaiting your decision"} · ${r.escalationReason}`
+                          : r.lastActivity}
                       </span>
                     </span>
                     <StatusBadge status={r.status} />

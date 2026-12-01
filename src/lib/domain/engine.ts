@@ -27,6 +27,7 @@ import {
   type Creator,
   type Decision,
   type EmailMessage,
+  type EscalationOutcome,
   type Invitation,
   type InvitationRecord,
   type InvitationStatus,
@@ -39,6 +40,8 @@ export const MAX_CREATOR_EMAILS = 5;
 export interface EngineContext {
   now: string; // ISO timestamp supplied by the caller (keeps the engine deterministic)
   brandEmail: string;
+  /** Public dashboard URL; when set, escalation emails link straight to the invitation. */
+  appUrl?: string;
 }
 
 export type EngineEvent =
@@ -51,7 +54,14 @@ export type EngineEvent =
       /** Raw AI output. Validated here; anything malformed becomes UNCLEAR. */
       interpretation: unknown;
     }
-  | { type: "NO_REPLY_TIMEOUT" };
+  | { type: "NO_REPLY_TIMEOUT" }
+  | {
+      /** The brand manager records what they decided about an escalation. Never triggers an email. */
+      type: "MANAGER_DECISION";
+      outcome: EscalationOutcome;
+      note: string;
+      agreedFee: number | null;
+    };
 
 export interface EngineResult {
   record: InvitationRecord;
@@ -153,6 +163,16 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
     }
     toCreator("INITIAL_OFFER", initialOfferBody(r));
     return decide("R1_INITIAL_OFFER", `Initial offer sent at standard fee ${formatInr(r.initialOffer)}`);
+  }
+
+  // ---- MANAGER_DECISION --------------------------------------------------
+  if (event.type === "MANAGER_DECISION") {
+    if (r.status !== "ESCALATED") return decide("IGNORED_NOT_ESCALATED", `Decision ignored: invitation is ${r.status}, not escalated`);
+    const fee = typeof event.agreedFee === "number" && Number.isFinite(event.agreedFee) && event.agreedFee > 0 ? Math.round(event.agreedFee) : null;
+    r.escalationDecision = { outcome: event.outcome, note: String(event.note ?? "").trim().slice(0, 2000), agreedFee: fee, decidedAt: ctx.now };
+    const label = event.outcome === "APPROVED" ? "approved the terms" : event.outcome === "REJECTED" ? "rejected the terms" : "recorded a decision";
+    const feeText = fee !== null ? ` at ${formatInr(fee)}${fee > r.creator.maxFee ? " (above the approved maximum)" : ""}` : "";
+    return decide("MANAGER_DECISION_RECORDED", `Manager ${label}${feeText}`);
   }
 
   // ---- NO_REPLY_TIMEOUT --------------------------------------------------
@@ -298,7 +318,7 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
       audience: "MANAGER",
       to: r.invitation.managerEmail,
       subject: escalationSubject(r.inviteId),
-      body: escalationBody(r, event.type === "REPLY" ? event.body : "", reason),
+      body: escalationBody(r, event.type === "REPLY" ? event.body : "", reason, ctx.appUrl),
     });
     return decide(rule, `Escalated to manager: ${reason}`, meta);
   }

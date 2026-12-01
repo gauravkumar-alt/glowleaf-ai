@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Conversation } from "@/components/Conversation";
+import { EscalationDecisionForm } from "@/components/EscalationDecisionForm";
 import { StatusBadge, STATUS_LABEL } from "@/components/StatusBadge";
 import { highestAsk, RULE_LABELS } from "@/lib/domain/dashboard";
 import type { InvitationRecord } from "@/lib/domain/types";
@@ -119,7 +120,9 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
 
       {r.status === "ESCALATED" && (
         <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Escalated · decision required</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
+            Escalated · {r.escalationDecision ? "decision recorded" : "decision required"}
+          </p>
           <p className="mt-2 text-sm text-amber-950">{r.escalationReason}</p>
           {triggeringReply && (
             <blockquote className="mt-3 border-l-2 border-amber-300 pl-3 text-sm italic text-stone-700">“{triggeringReply.body}”</blockquote>
@@ -133,6 +136,18 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
               “{escalationEmail.subject}” sent to {escalationEmail.to} · {dateTime(escalationEmail.sentAt)}
             </p>
           )}
+          {r.escalationDecision && (
+            <div className="mt-4 rounded-lg bg-leaf-50 px-4 py-3 text-sm text-leaf-900">
+              <p className="font-medium">
+                Manager decision:{" "}
+                {r.escalationDecision.outcome === "APPROVED" ? "approved the terms" : r.escalationDecision.outcome === "REJECTED" ? "rejected the terms" : "other"}
+                {r.escalationDecision.agreedFee !== null ? ` · ${inr(r.escalationDecision.agreedFee)}` : ""}
+              </p>
+              {r.escalationDecision.note && <p className="mt-1 text-stone-700">{r.escalationDecision.note}</p>}
+              <p className="mt-1 text-xs text-stone-500">Recorded {dateTime(r.escalationDecision.decidedAt)}</p>
+            </div>
+          )}
+          <EscalationDecisionForm campaignId={r.campaignId} inviteId={r.inviteId} maxFee={r.creator.maxFee} existing={r.escalationDecision ?? null} />
         </section>
       )}
 

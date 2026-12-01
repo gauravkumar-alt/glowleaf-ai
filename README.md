@@ -37,6 +37,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | `GET /api/campaigns/:id` | One campaign |
 | `GET /api/campaigns/:id/invitations/:inviteId` | One invitation record with full history |
 | `POST /api/campaigns/:id/invitations/:inviteId/reply` | `{ "body", "messageId" }` — a creator reply. Repeat `messageId` = ignored. |
+| `POST /api/campaigns/:id/invitations/:inviteId/decision` | Record the manager's decision on an ESCALATED invitation `{ outcome, note, agreedFee }`. Sends nothing; status stays ESCALATED |
 | `POST /api/campaigns/:id/invitations/:inviteId/timeout` | The reply wait passed (reminder once, then NO_RESPONSE) |
 | `POST /api/campaigns/:id/followups` | Process every invitation whose wait expired (for a scheduler) |
 | `GET /api/campaigns/:id/outbox` | Every email produced, with delivery status and failure reason |
