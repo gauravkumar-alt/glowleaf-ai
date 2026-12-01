@@ -8,6 +8,7 @@ Automates creator outreach for Glowleaf: **Upload → Validate → Email → AI 
 npm install
 npm run dev        # http://localhost:3000
 npm test           # automated tests
+npm run eval:ai    # reply-reading accuracy on 25 realistic replies (add -- --claude to include Claude)
 npm run typecheck
 ```
 
@@ -19,7 +20,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 
 | Integration | Needed for | Credentials |
 |---|---|---|
-| Claude API | Understanding creator replies | `ANTHROPIC_API_KEY` |
+| Claude API | Understanding creator replies (works even while emails are simulated) | `ANTHROPIC_API_KEY` (optional: `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `AI_MODE=simulation` to force the keyword reader) |
 | Gmail | Sending real emails | `GMAIL_USER`, `GMAIL_APP_PASSWORD` |
 | Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` — step-by-step: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 

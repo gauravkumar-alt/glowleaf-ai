@@ -7,9 +7,9 @@
 export type IntegrationMode = "live" | "simulation";
 
 export interface AppConfig {
-  /** Global switch. When true, every integration is simulated regardless of keys. */
+  /** When true (default), no real emails are sent and simulator endpoints are enabled. */
   forceSimulation: boolean;
-  ai: { mode: IntegrationMode; model: string };
+  ai: { mode: IntegrationMode; model: string; effort: "low" | "medium" | "high" | "xhigh" | "max" };
   email: { mode: IntegrationMode; from: string | null };
   storage: { mode: "supabase" | "local-file" };
 }
@@ -27,7 +27,9 @@ export function supabaseSecretKey(env: Env = process.env): string | null {
 export function loadConfig(env: Env = process.env): AppConfig {
   const forceSimulation = (env.SIMULATION_MODE ?? "true").toLowerCase() !== "false";
 
-  const aiLive = !forceSimulation && has(env.ANTHROPIC_API_KEY);
+  // Claude reads replies whenever a key is set (even while emails are simulated), unless AI_MODE=simulation
+  // forces the deterministic keyword reader (useful for repeatable automated tests).
+  const aiLive = has(env.ANTHROPIC_API_KEY) && (env.AI_MODE ?? "").trim().toLowerCase() !== "simulation";
   const emailLive =
     !forceSimulation &&
     has(env.GMAIL_USER) &&
@@ -40,6 +42,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     ai: {
       mode: aiLive ? "live" : "simulation",
       model: env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5",
+      effort: (["low", "medium", "high", "xhigh", "max"] as const).find((e) => e === env.ANTHROPIC_EFFORT?.trim()) ?? "low",
     },
     email: {
       mode: emailLive ? "live" : "simulation",

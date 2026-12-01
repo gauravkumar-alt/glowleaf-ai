@@ -24,7 +24,7 @@ function LeafMark() {
 }
 
 export function AppShell({ config, children }: { config: AppConfig; children: React.ReactNode }) {
-  const simulated = config.ai.mode === "simulation" || config.email.mode === "simulation";
+  const simulated = config.email.mode === "simulation";
   return (
     <div className="min-h-screen md:flex">
       <aside className="border-b border-stone-200 bg-white md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-r md:border-b-0">
@@ -58,7 +58,8 @@ export function AppShell({ config, children }: { config: AppConfig; children: Re
         {simulated && (
           <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-900">
             <span className="mr-2 rounded bg-amber-200/70 px-1.5 py-0.5 font-semibold tracking-wide">SIMULATION MODE</span>
-            No real emails are sent. Creator replies are simulated from the Simulator page.
+            No real emails are sent. Play creator replies on the Simulator page
+            {config.ai.mode === "live" ? " — Claude reads every reply." : "."}
           </div>
         )}
         <main className="mx-auto max-w-6xl px-4 py-8 md:px-8">{children}</main>

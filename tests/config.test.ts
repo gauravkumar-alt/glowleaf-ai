@@ -11,10 +11,20 @@ describe("loadConfig", () => {
     expect(c.storage.mode).toBe("local-file");
   });
 
-  it("stays simulated when keys exist but SIMULATION_MODE is not false", () => {
+  it("keeps emails simulated until SIMULATION_MODE=false, but lets Claude read replies as soon as a key exists", () => {
     const c = loadConfig({ ANTHROPIC_API_KEY: "x", GMAIL_USER: "a@b.c", GMAIL_APP_PASSWORD: "p" });
-    expect(c.ai.mode).toBe("simulation");
     expect(c.email.mode).toBe("simulation");
+    expect(c.ai.mode).toBe("live");
+    expect(c.ai.effort).toBe("low");
+  });
+
+  it("AI_MODE=simulation forces the keyword reader even with a key", () => {
+    expect(loadConfig({ ANTHROPIC_API_KEY: "x", AI_MODE: "simulation" }).ai.mode).toBe("simulation");
+  });
+
+  it("accepts a valid ANTHROPIC_EFFORT and ignores invalid ones", () => {
+    expect(loadConfig({ ANTHROPIC_EFFORT: "high" }).ai.effort).toBe("high");
+    expect(loadConfig({ ANTHROPIC_EFFORT: "turbo" }).ai.effort).toBe("low");
   });
 
   it("goes live per integration only when its credentials are present", () => {

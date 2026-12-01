@@ -1,7 +1,8 @@
 /** Builds the single CampaignService instance for this server process from config. */
 import path from "node:path";
 import { loadConfig, supabaseSecretKey } from "@/lib/config";
-import { SimulatedInterpreter, SimulatedMailer } from "./adapters";
+import { FallbackInterpreter, SimulatedInterpreter, SimulatedMailer, type ReplyInterpreter } from "./adapters";
+import { ClaudeInterpreter } from "./claude-interpreter";
 import { CampaignService } from "./service";
 import { FileRepository } from "./store/file-store";
 import { SupabaseRepository } from "./store/supabase-store";
@@ -18,7 +19,15 @@ export function getService(): CampaignService {
   const repo = makeRepository(config.storage.mode);
   const hours = Number(process.env.FOLLOW_UP_HOURS ?? 72);
 
-  g[KEY] = new CampaignService(repo, new SimulatedMailer(), new SimulatedInterpreter(), {
+  const interpreter: ReplyInterpreter =
+    config.ai.mode === "live"
+      ? new FallbackInterpreter(
+          new ClaudeInterpreter({ apiKey: process.env.ANTHROPIC_API_KEY!.trim(), model: config.ai.model, effort: config.ai.effort }),
+          new SimulatedInterpreter(),
+        )
+      : new SimulatedInterpreter();
+
+  g[KEY] = new CampaignService(repo, new SimulatedMailer(), interpreter, {
     brandEmail: config.email.from ?? "partnerships@glowleaf.example.com",
     followUpWaitMs: (Number.isFinite(hours) && hours > 0 ? hours : 72) * 3_600_000,
     allowInjectedInterpretation: config.forceSimulation,

@@ -30,3 +30,30 @@ export class SimulatedInterpreter implements ReplyInterpreter {
     return simulateInterpretation(replyText);
   }
 }
+
+/**
+ * Uses the primary reader (Claude) and, if it fails or refuses, the backup (keyword reader)
+ * so a reply is never lost. The fallback is marked in `reason` so it shows in the dashboard.
+ */
+export class FallbackInterpreter implements ReplyInterpreter {
+  constructor(
+    private readonly primary: ReplyInterpreter,
+    private readonly backup: ReplyInterpreter,
+    private readonly onFallback: (error: unknown) => void = (e) => console.warn("[glowleaf] AI reader failed, using keyword reader:", e instanceof Error ? e.message : e),
+  ) {}
+
+  get mode() {
+    return this.primary.mode;
+  }
+
+  async interpret(replyText: string, record: InvitationRecord): Promise<unknown> {
+    try {
+      return await this.primary.interpret(replyText, record);
+    } catch (e) {
+      this.onFallback(e);
+      const out = (await this.backup.interpret(replyText, record)) as { reason?: string };
+      const why = e instanceof Error ? e.message : "AI unavailable";
+      return { ...out, reason: `[keyword fallback: ${why}] ${out?.reason ?? ""}`.trim() };
+    }
+  }
+}
