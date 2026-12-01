@@ -22,7 +22,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | Integration | Needed for | Credentials |
 |---|---|---|
 | Claude API | Understanding creator replies (works even while emails are simulated) | `ANTHROPIC_API_KEY` (optional: `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `AI_MODE=simulation` to force the keyword reader) |
-| Resend | Sending real emails and receiving replies (webhook) | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `ADMIN_PASSWORD`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST` — step-by-step: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) |
+| Resend | Sending real emails and receiving replies (webhook) | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST` — step-by-step: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) |
 | Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` — step-by-step: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 
 `GET /api/health` shows which integrations are live; `GET /api/health?deep=1` also tests the storage connection.
@@ -48,7 +48,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | `POST /api/inbox/poll` | Live email: fetch new replies received by Resend and process them (idempotent backup to the webhook) |
 | `POST /api/webhooks/resend` | Resend `email.received` webhook (Svix-signed); processes the reply instantly |
 
-With real email on, endpoints that can send email (`POST /api/campaigns`, `…/reply`, `…/timeout`, `…/followups`, `POST …/report`) require the header `x-admin-password: <ADMIN_PASSWORD>`.
+The app has no logins or passwords. With real email on, `EMAIL_ALLOWLIST` limits who can receive email.
 
 In simulation mode the reply endpoint also accepts an `interpretation` object, so automated tests can drive the rules engine directly.
 

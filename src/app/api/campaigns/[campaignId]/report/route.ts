@@ -1,5 +1,5 @@
 import { getService } from "@/lib/server/container";
-import { adminOnly, fail, handle, json } from "@/lib/server/http";
+import { fail, handle, json } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
 type P = { params: Promise<{ campaignId: string }> };
@@ -19,9 +19,7 @@ export const GET = handle(async (_req: Request, { params }: P) => {
  * automatically when the last invitation resolves, and never twice.
  * 200 = complete (sent or already sent) · 409 = invitations still open (nothing sent).
  */
-export const POST = handle(async (req: Request, { params }: P) => {
-  const denied = adminOnly(req);
-  if (denied) return denied;
+export const POST = handle(async (_req: Request, { params }: P) => {
   const { campaignId } = await params;
   const report = await getService().sendReport(campaignId);
   if (!report.complete) {

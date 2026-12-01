@@ -25,7 +25,6 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
   const [startKey, setStartKey] = useState<string>("");
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const [adminPassword, setAdminPassword] = useState("");
   const router = useRouter();
 
   /** Sends the same file again to /api/campaigns; the server re-validates before any email goes out. */
@@ -37,7 +36,7 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
       const body = new FormData();
       body.append("file", file);
       // Same key on every retry of this click, so a double-click or network retry can't start twice.
-      const res = await fetch("/api/campaigns", { method: "POST", body, headers: { "Idempotency-Key": startKey, ...(liveEmail ? { "x-admin-password": adminPassword } : {}) } });
+      const res = await fetch("/api/campaigns", { method: "POST", body, headers: { "Idempotency-Key": startKey } });
       const data = await res.json();
       if (!res.ok) {
         setStartError(data?.error?.message ?? "Could not start the campaign.");
@@ -144,8 +143,6 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
           starting={starting}
           startError={startError}
           liveEmail={liveEmail}
-          adminPassword={adminPassword}
-          setAdminPassword={setAdminPassword}
         />
       )}
     </div>
@@ -201,8 +198,6 @@ function ValidPanel({
   starting,
   startError,
   liveEmail,
-  adminPassword,
-  setAdminPassword,
 }: {
   fileName?: string;
   result: ValidateResponse;
@@ -211,8 +206,6 @@ function ValidPanel({
   starting: boolean;
   startError: string | null;
   liveEmail: boolean;
-  adminPassword: string;
-  setAdminPassword: (v: string) => void;
 }) {
   const creators = result.creators ?? [];
   const invitations = result.invitations ?? [];
@@ -239,23 +232,12 @@ function ValidPanel({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {liveEmail && (
-              <input
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                placeholder="Admin password"
-                aria-label="Admin password (required to send real emails)"
-                autoComplete="current-password"
-                className="w-40 rounded-lg border border-stone-200 px-3 py-2 text-sm outline-none focus:border-leaf-400"
-              />
-            )}
             <button onClick={onReset} className="rounded-lg border border-stone-200 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
               Replace file
             </button>
             <button
               onClick={onStart}
-              disabled={starting || (liveEmail && !adminPassword)}
+              disabled={starting}
               className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700 disabled:cursor-wait disabled:opacity-60"
             >
               {starting ? "Starting…" : `${liveEmail ? "Send" : "Start campaign ·"} ${result.invitations?.length ?? 0} ${liveEmail ? "real emails" : "offers"}`}

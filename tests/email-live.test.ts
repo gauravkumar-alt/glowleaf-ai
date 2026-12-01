@@ -5,7 +5,6 @@ import { threadRootId } from "@/lib/domain/mail-ids";
 import { buildWorkbookBytes, sampleSheets } from "@/lib/domain/sample-workbook";
 import type { EmailMessage } from "@/lib/domain/types";
 import { loadConfig } from "@/lib/config";
-import { checkAdmin } from "@/lib/server/admin";
 import { SimulatedInterpreter, type Mailer } from "@/lib/server/adapters";
 import { isAllowed, parseAllowlist } from "@/lib/server/allowlist";
 import type { InboxReader } from "@/lib/server/inbox";
@@ -287,21 +286,3 @@ describe("pollInbox", () => {
     expect(await svc.pollInbox()).toEqual({ skipped: "Inbox reading is off in simulation mode." });
   });
 });
-
-// ---------------------------------------------------------------- admin password
-
-describe("admin password guard", () => {
-  it("is open while emails are simulated", () => {
-    expect(checkAdmin(false, undefined, null)).toEqual({ ok: true });
-  });
-  it("fails closed when real email is on but no password is configured", () => {
-    expect(checkAdmin(true, undefined, "anything")).toMatchObject({ ok: false, status: 503 });
-    expect(checkAdmin(true, "  ", "anything")).toMatchObject({ ok: false, status: 503 });
-  });
-  it("requires the exact password when real email is on", () => {
-    expect(checkAdmin(true, "s3cret-pass", null)).toMatchObject({ ok: false, status: 401 });
-    expect(checkAdmin(true, "s3cret-pass", "wrong")).toMatchObject({ ok: false, status: 401 });
-    expect(checkAdmin(true, "s3cret-pass", "s3cret-pass")).toEqual({ ok: true });
-  });
-});
-

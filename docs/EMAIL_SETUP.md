@@ -25,8 +25,7 @@ Resend → **Webhooks → Add Webhook**
 | `EMAIL_FROM` | `Glowleaf Partnerships <onboarding@resend.dev>` |
 | `EMAIL_REPLY_TO` | your receiving address, e.g. `replies@<id>.resend.app` |
 | `RESEND_WEBHOOK_SECRET` | the webhook signing secret |
-| `ADMIN_PASSWORD` | a password you choose (needed to start campaigns once real email is on) |
-| `EMAIL_ALLOWLIST` | the email address you signed up to Resend with |
+| `EMAIL_ALLOWLIST` | the email address you signed up to Resend with (the app has no logins, so this is what limits who can be emailed) |
 | `SIMULATION_MODE` | `false` |
 
 Redeploy. The site shows a green **LIVE EMAIL** banner.
@@ -35,7 +34,7 @@ Redeploy. The site shows a green **LIVE EMAIL** banner.
 > With the `onboarding@resend.dev` sender, Resend delivers **only to your own Resend account address**.
 1. `npm run test-workbook -- your.resend.signup@email.com 3` → `data/glowleaf-test-campaign.xlsx`
    (every creator and the manager are your own address; replies are told apart by `[INV-xxx]` in the subject).
-2. Upload it on the live site → enter the admin password → **Send 3 real emails**.
+2. Upload it on the live site → **Send 3 real emails**.
 3. You receive 3 offers. Reply to each (e.g. "Could you do 14k?", "I'd need exclusivity", "Not interested").
    Replies go to the receiving address; the webhook processes them within seconds.
 4. Refresh the Overview: statuses update, and confirmations / escalations arrive in your inbox.

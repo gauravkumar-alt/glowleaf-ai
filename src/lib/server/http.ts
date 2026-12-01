@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { NotFoundError } from "./service";
 import { ConflictError } from "./store/types";
 import { isSimulation } from "./container";
-import { loadConfig } from "@/lib/config";
-import { checkAdmin } from "./admin";
+
 
 export const json = (data: unknown, status = 200) => NextResponse.json(data, { status });
 export const fail = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
@@ -36,10 +35,4 @@ export async function readJson(req: Request): Promise<Record<string, unknown> | 
 
 export function simulationOnly(): Response | null {
   return isSimulation() ? null : fail(403, "SIMULATION_ONLY", "This endpoint is only available in simulation mode.");
-}
-
-/** Returns an error response unless the request carries the admin password (only enforced with real email on). */
-export function adminOnly(req: Request): Response | null {
-  const res = checkAdmin(loadConfig().email.mode === "live", process.env.ADMIN_PASSWORD, req.headers.get("x-admin-password"));
-  return res.ok ? null : fail(res.status, res.code, res.message);
 }
