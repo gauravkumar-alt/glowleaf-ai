@@ -154,7 +154,8 @@ export class SupabaseRepository implements Repository {
     try {
       const { error } = await this.db.from(T.campaigns).select("id", { head: true, count: "exact" }).limit(1);
       check(error, "health check");
-      const { error: fnError } = await this.db.rpc("glowleaf_claim_outbox", { p_limit: 0, p_lease_seconds: 1 });
+      // Same argument list as real use (claimOutbox), so the check matches the function PostgREST resolves.
+      const { error: fnError } = await this.db.rpc("glowleaf_claim_outbox", { p_limit: 0, p_lease_seconds: 1, p_now: new Date().toISOString() });
       check(fnError, "health check (functions)");
       return { ok: true, detail: "Supabase connected, schema present" };
     } catch (e) {
