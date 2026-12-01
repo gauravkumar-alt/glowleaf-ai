@@ -53,7 +53,7 @@ export function TrackerTable({
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Filter by status">
+        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Filter by status">
           {tabs.map((t) => (
             <button
               key={t}
@@ -61,7 +61,7 @@ export function TrackerTable({
               aria-selected={status === t}
               onClick={() => setStatus(t)}
               className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                status === t ? "bg-leaf-700 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200 hover:bg-stone-50"
+                status === t ? "btn-primary text-white" : "bg-white/55 text-stone-600 ring-1 ring-white/80 backdrop-blur hover:bg-white/85"
               }`}
             >
               {t === "ALL" ? "All" : STATUS_LABEL[t]} <span className={status === t ? "text-leaf-100" : "text-stone-400"}>{counts[t]}</span>
@@ -73,15 +73,15 @@ export function TrackerTable({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search creator, email, ID, niche…"
-          className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm outline-none focus:border-leaf-400 lg:w-72"
+          className="w-full rounded-full border border-white/80 bg-white/60 px-4 py-2 text-sm outline-none backdrop-blur focus:border-leaf-400 lg:w-72"
         />
       </div>
 
       {/* Desktop / tablet table */}
-      <div className="hidden overflow-hidden rounded-xl border border-stone-200 bg-white md:block">
+      <div className="hidden overflow-hidden glass rounded-2xl md:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-sm">
-            <thead className="border-b border-stone-100 bg-stone-50/70 text-xs text-stone-500">
+            <thead className="border-b border-white/70 bg-stone-50/70 text-xs text-stone-500">
               <tr>
                 {COLUMNS.map((c) => (
                   <th key={c.key} className={`px-4 py-2.5 font-medium ${c.align === "right" ? "text-right" : "text-left"}`}>
@@ -93,7 +93,7 @@ export function TrackerTable({
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody className="divide-y divide-white/70">
               {rows.map((r) => (
                 <tr key={r.inviteId} onClick={() => router.push(`/tracker/${r.inviteId}`)} className="cursor-pointer text-stone-700 hover:bg-leaf-50/40">
                   <td className="whitespace-nowrap px-4 py-3">
@@ -133,7 +133,7 @@ export function TrackerTable({
       <ul className="space-y-2 md:hidden">
         {rows.map((r) => (
           <li key={r.inviteId}>
-            <Link href={`/tracker/${r.inviteId}`} className="block rounded-xl border border-stone-200 bg-white p-4 active:bg-stone-50">
+            <Link href={`/tracker/${r.inviteId}`} className="block glass rounded-2xl p-4 active:bg-stone-50">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-mono text-xs text-stone-500">{r.inviteId}</p>

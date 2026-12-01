@@ -3,6 +3,7 @@
 @theme inline {
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-fraunces);
 
   /* Glowleaf brand: soft botanical greens on warm white */
   --color-leaf-50: #f2f8f4;
@@ -15,10 +16,173 @@
   --color-leaf-700: #27593f;
   --color-leaf-800: #214834;
   --color-leaf-900: #1c3b2c;
-  --color-canvas: #fafaf8;
+  --color-canvas: #f5f8f3;
+}
+
+/* ------------------------------------------------------------------ liquid glass tokens */
+:root {
+  --glass-fill: rgba(255, 255, 255, 0.56);
+  --glass-fill-strong: rgba(255, 255, 255, 0.7);
+  --glass-edge: rgba(255, 255, 255, 0.78);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.12) 34%, rgba(255, 255, 255, 0) 60%);
+  --glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(28, 59, 44, 0.05),
+    0 1px 2px rgba(28, 59, 44, 0.06),
+    0 12px 32px -14px rgba(28, 59, 44, 0.22);
+  --glass-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(28, 59, 44, 0.05),
+    0 2px 4px rgba(28, 59, 44, 0.06),
+    0 22px 44px -18px rgba(28, 59, 44, 0.3);
+  --glass-blur: blur(22px) saturate(170%);
 }
 
 body {
-  background: var(--color-canvas);
-  color: #1f2a24;
+  color: #1b2a21;
+  background:
+    radial-gradient(1100px 760px at -10% -10%, #dff1e5 0%, transparent 60%),
+    radial-gradient(900px 640px at 110% 0%, #fbe9dc 0%, transparent 58%),
+    radial-gradient(1000px 900px at 60% 115%, #e4ebfa 0%, transparent 62%),
+    var(--color-canvas);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+
+/* Display serif for page titles: a calmer, skincare-brand feel */
+main h1 {
+  font-family: var(--font-fraunces), ui-serif, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+@layer components {
+  /* Frosted panel: translucent fill + top sheen + bright edge + soft depth */
+  .glass {
+    background-image: var(--glass-sheen);
+    background-color: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+  }
+  .glass-strong {
+    background-color: var(--glass-fill-strong);
+  }
+  /* Cards that react to the pointer (links, tiles) */
+  .glass-lift {
+    transition:
+      transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.35s ease;
+  }
+  .glass-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--glass-shadow-hover);
+  }
+  /* Secondary buttons and chips */
+  .glass-pill {
+    background-image: var(--glass-sheen);
+    background-color: rgba(255, 255, 255, 0.62);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 1px 2px rgba(28, 59, 44, 0.08),
+      0 6px 16px -10px rgba(28, 59, 44, 0.25);
+    transition:
+      background-color 0.2s ease,
+      box-shadow 0.25s ease,
+      transform 0.25s ease;
+  }
+  .glass-pill:hover {
+    background-color: rgba(255, 255, 255, 0.85);
+  }
+  /* Primary action: deep leaf gel with a light-catching top edge */
+  .btn-primary {
+    background-image:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 52%),
+      linear-gradient(135deg, #3c8a5f 0%, #2a6646 55%, #214f37 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.4),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+      0 8px 20px -8px rgba(33, 79, 55, 0.6);
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.25s ease,
+      filter 0.2s ease;
+  }
+  .btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.15),
+      0 14px 28px -10px rgba(33, 79, 55, 0.65);
+  }
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(0);
+  }
+}
+
+/* Inside glass, flat grey fills become translucent so the panel reads as one material */
+.glass .bg-stone-50,
+.glass thead {
+  background-color: rgba(255, 255, 255, 0.42);
+}
+.glass input:not([type="file"]),
+.glass textarea,
+.glass select {
+  background-color: rgba(255, 255, 255, 0.7);
+}
+.glass tbody tr {
+  transition: background-color 0.2s ease;
+}
+
+/* Visible keyboard focus everywhere */
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #418a61;
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ motion (GSAP) */
+/* On first load, page sections wait for GSAP to reveal them. If scripts never run, a
+   timed fallback still shows everything after 1.2s. */
+html.reveal-pending [data-page] > * > *,
+html.reveal-pending [data-reveal] {
+  opacity: 0;
+  animation: reveal-fallback 0.01s linear 1.5s forwards;
+}
+@keyframes reveal-fallback {
+  to {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ accessibility fallbacks */
+@media (prefers-reduced-motion: reduce) {
+  html.reveal-pending [data-page] > * > *,
+  html.reveal-pending [data-reveal] {
+    opacity: 1;
+    animation: none;
+  }
+  .glass-lift,
+  .btn-primary,
+  .glass-pill {
+    transition: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-pill {
+    background-color: rgba(255, 255, 255, 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-pill {
+    background-color: rgba(255, 255, 255, 0.93);
+  }
 }

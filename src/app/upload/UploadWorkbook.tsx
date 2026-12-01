@@ -155,7 +155,7 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
           const f = e.dataTransfer.files?.[0];
           if (f) pick(f);
         }}
-        className={`rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center transition ${dragging ? "border-leaf-400 bg-leaf-50" : "border-stone-200"}`}
+        className={`glass rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${dragging ? "border-leaf-400 bg-leaf-50" : "border-stone-200"}`}
       >
         <svg viewBox="0 0 24 24" className="mx-auto h-9 w-9 text-leaf-500" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
           <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
@@ -189,7 +189,7 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
       </div>
 
       {busy === "validate" && (
-        <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-5 py-4 text-sm text-stone-600">
+        <div className="flex items-center gap-3 glass rounded-2xl px-5 py-4 text-sm text-stone-600">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-leaf-200 border-t-leaf-600" />
           Checking {edited ? "your edits" : file?.name}…
         </div>
@@ -198,7 +198,7 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
       {result && (
         <>
           {/* Status + actions */}
-          <section className={`overflow-hidden rounded-xl border bg-white ${result.valid ? "border-leaf-200" : "border-rose-200"}`}>
+          <section className={`overflow-hidden glass rounded-2xl ${result.valid ? "border-leaf-200" : "border-rose-200"}`}>
             <div className={`flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${result.valid ? "" : "bg-rose-50"}`}>
               <div>
                 <p className={`text-sm font-semibold ${result.valid ? "text-leaf-900" : "text-rose-900"}`}>
@@ -214,18 +214,18 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
               </div>
               <div className="flex flex-wrap gap-2">
                 {issues.length > 0 && (
-                  <button onClick={() => downloadReport(file?.name, result)} className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
+                  <button onClick={() => downloadReport(file?.name, result)} className="glass-pill rounded-full px-3 py-2 text-sm text-stone-700">
                     Download error report (CSV)
                   </button>
                 )}
-                <button onClick={reset} className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
+                <button onClick={reset} className="glass-pill rounded-full px-3 py-2 text-sm text-stone-700">
                   Upload another file
                 </button>
                 {result.valid && (
                   <button
                     onClick={start}
                     disabled={busy !== null}
-                    className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700 disabled:cursor-wait disabled:opacity-60"
+                    className="btn-primary rounded-full px-4 py-2 text-sm font-medium text-white disabled:cursor-wait disabled:opacity-60"
                   >
                     {busy === "start"
                       ? "Starting…"
@@ -240,13 +240,13 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
 
           {/* Issues with why / how to fix */}
           {issues.length > 0 && (
-            <section className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-              <h2 className="border-b border-stone-100 px-5 py-3 text-sm font-semibold text-stone-800">
+            <section className="overflow-hidden glass rounded-2xl">
+              <h2 className="border-b border-white/70 px-5 py-3 text-sm font-semibold text-stone-800">
                 {result.errors.length ? `Errors (${result.errors.length})` : ""}
                 {result.errors.length && result.warnings.length ? " · " : ""}
                 {result.warnings.length ? `Warnings (${result.warnings.length})` : ""}
               </h2>
-              <ul className="divide-y divide-stone-100">
+              <ul className="divide-y divide-white/70">
                 {issues.map((i, idx) => {
                   const isError = idx < result.errors.length;
                   return (
@@ -342,8 +342,8 @@ function EditableSheet({
   const rowsWithIssues = grid.rows.filter((r) => [...cellIssues.keys()].some((k) => k.startsWith(`${r.rowNumber}:`))).length;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-      <p className="border-b border-stone-100 px-5 py-2.5 text-sm font-semibold text-stone-800">
+    <div className="overflow-hidden glass rounded-2xl">
+      <p className="border-b border-white/70 px-5 py-2.5 text-sm font-semibold text-stone-800">
         {grid.name} <span className="font-normal text-stone-500">· {grid.rows.length} rows{rowsWithIssues ? ` · ${rowsWithIssues} with issues` : ""}</span>
       </p>
       <div className="max-h-[420px] overflow-auto">
@@ -358,7 +358,7 @@ function EditableSheet({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody className="divide-y divide-white/70">
             {grid.rows.map((r, ri) => {
               const rowIssue = cellIssues.get(`${r.rowNumber}:-1`);
               return (
@@ -398,14 +398,14 @@ function Summary({ result }: { result: ValidateResponse }) {
   const std = invitations.reduce((s, i) => s + (byId.get(i.creatorId)?.standardFee ?? 0), 0);
   const max = invitations.reduce((s, i) => s + (byId.get(i.creatorId)?.maxFee ?? 0), 0);
   return (
-    <div className="grid grid-cols-2 border-t border-stone-100 sm:grid-cols-4">
+    <div className="grid grid-cols-2 border-t border-white/70 sm:grid-cols-4">
       {[
         ["Invitations", String(invitations.length)],
         ["Creators", String(creators.length)],
         ["Budget at standard fees", inr(std)],
         ["Budget ceiling (max fees)", inr(max)],
       ].map(([label, value]) => (
-        <div key={label} className="border-stone-100 px-5 py-3 [&:not(:first-child)]:border-l">
+        <div key={label} className="border-white/70 px-5 py-3 [&:not(:first-child)]:border-l">
           <p className="text-xs text-stone-500">{label}</p>
           <p className="mt-1 text-lg font-semibold tabular-nums text-stone-900">{value}</p>
         </div>

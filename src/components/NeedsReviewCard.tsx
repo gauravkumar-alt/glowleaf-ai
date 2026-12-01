@@ -53,13 +53,13 @@ export function NeedsReviewCard({ items, options }: { items: ReviewItemView[]; o
   }
 
   return (
-    <section className="rounded-xl border border-amber-200 bg-white">
+    <section className="glass rounded-2xl !border-amber-200">
       <div className="flex items-center justify-between gap-2 border-b border-amber-100 bg-amber-50/60 px-5 py-3">
         <h2 className="text-sm font-semibold text-amber-900">Needs review · {items.length}</h2>
         <span className="text-xs text-amber-800">Replies the agent could not match safely. It never guesses.</span>
       </div>
       {error && <p className="border-b border-rose-100 bg-rose-50 px-5 py-2 text-sm text-rose-800">{error}</p>}
-      <ul className="divide-y divide-stone-100">
+      <ul className="divide-y divide-white/70">
         {items.map((item) => {
           const suggested = new Set(item.suggestions.map(keyOf));
           const sorted = [...options].sort((a, b) => Number(suggested.has(keyOf(b))) - Number(suggested.has(keyOf(a))));
@@ -80,7 +80,7 @@ export function NeedsReviewCard({ items, options }: { items: ReviewItemView[]; o
                   aria-label="Invitation this email belongs to"
                   value={choice[item.id] ?? (item.suggestions[0] ? keyOf(item.suggestions[0]) : "")}
                   onChange={(e) => setChoice({ ...choice, [item.id]: e.target.value })}
-                  className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm sm:flex-none"
+                  className="min-w-0 flex-1 rounded-lg border border-white/80 bg-white/70 px-2 py-1.5 text-sm sm:flex-none"
                 >
                   <option value="">Choose invitation…</option>
                   {sorted.map((o) => (
@@ -90,7 +90,7 @@ export function NeedsReviewCard({ items, options }: { items: ReviewItemView[]; o
                     </option>
                   ))}
                 </select>
-                <button onClick={() => act(item, "assign")} disabled={busy === item.id} className="rounded-lg bg-leaf-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-leaf-700 disabled:opacity-60">
+                <button onClick={() => act(item, "assign")} disabled={busy === item.id} className="btn-primary rounded-full px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60">
                   Assign as reply
                 </button>
                 <button onClick={() => act(item, "dismiss")} disabled={busy === item.id} className="rounded-lg border border-stone-200 px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50 disabled:opacity-60">

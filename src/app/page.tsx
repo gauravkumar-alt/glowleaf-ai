@@ -13,9 +13,9 @@ export const dynamic = "force-dynamic";
 
 function Card({ title, action, children, className = "" }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-stone-200 bg-white ${className}`}>
-      <div className="flex items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
-        <h2 className="text-sm font-semibold text-stone-800">{title}</h2>
+    <section className={`glass rounded-2xl ${className}`}>
+      <div className="flex items-center justify-between gap-2 border-b border-white/70 px-5 py-3">
+        <h2 className="text-[13px] font-semibold tracking-tight text-stone-800">{title}</h2>
         {action}
       </div>
       <div className="p-5">{children}</div>
@@ -33,16 +33,16 @@ export default async function OverviewPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-stone-900">Overview</h1>
           <p className="mt-1 text-sm text-stone-500">Creator outreach and negotiation across your active campaign.</p>
         </header>
-        <section className="rounded-xl border border-dashed border-leaf-200 bg-leaf-50/50 px-6 py-16 text-center">
+        <section className="glass rounded-2xl border-dashed !border-leaf-300/70 px-6 py-16 text-center">
           <p className="text-base font-medium text-leaf-900">No campaign yet</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-stone-500">
             Upload a workbook with a Creators sheet and an Invitations sheet. It is validated before any email goes out.
           </p>
           <div className="mt-6 flex justify-center gap-2">
-            <Link href="/upload" className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700">
+            <Link href="/upload" className="btn-primary rounded-full px-4 py-2 text-sm font-medium text-white">
               Upload campaign
             </Link>
-            <Link href="/simulator" className="rounded-lg border border-stone-200 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-50">
+            <Link href="/simulator" className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
               Try the simulator
             </Link>
           </div>
@@ -81,19 +81,20 @@ export default async function OverviewPage() {
   const attention = records.filter((r) => r.status === "ESCALATED").sort((a, b) => Number(Boolean(a.escalationDecision)) - Number(Boolean(b.escalationDecision)));
   const inFlight = records.filter((r) => r.status === "NEGOTIATING");
 
-  const kpis: { label: string; value: string; status?: InvitationStatus; tone?: string; sub?: string }[] = [
-    { label: "Total invitations", value: String(s.total), sub: `${s.pending + s.negotiating} open` },
-    { label: "Confirmed", value: String(s.confirmed), status: "CONFIRMED", tone: "text-leaf-700", sub: inr(s.committedSpend) },
-    { label: "Declined", value: String(s.declined), status: "DECLINED", tone: "text-rose-700" },
-    { label: "No response", value: String(s.noResponse), status: "NO_RESPONSE", tone: "text-stone-600" },
+  const kpis: { label: string; value: string; count?: number; pct?: boolean; status?: InvitationStatus; tone?: string; sub?: string }[] = [
+    { label: "Total invitations", value: String(s.total), count: s.total, sub: `${s.pending + s.negotiating} open` },
+    { label: "Confirmed", value: String(s.confirmed), count: s.confirmed, status: "CONFIRMED", tone: "text-leaf-700", sub: inr(s.committedSpend) },
+    { label: "Declined", value: String(s.declined), count: s.declined, status: "DECLINED", tone: "text-rose-700" },
+    { label: "No response", value: String(s.noResponse), count: s.noResponse, status: "NO_RESPONSE", tone: "text-stone-600" },
     {
       label: "Escalations",
       value: String(s.escalated),
+      count: s.escalated,
       status: "ESCALATED",
       tone: "text-amber-700",
       sub: s.escalated ? `${records.filter((r) => r.status === "ESCALATED" && !r.escalationDecision).length} awaiting decision` : undefined,
     },
-    { label: "Completion", value: `${s.completionPct}%`, sub: `${s.resolved} of ${s.total} resolved` },
+    { label: "Completion", value: `${s.completionPct}%`, count: s.completionPct, pct: true, sub: `${s.resolved} of ${s.total} resolved` },
   ];
 
   const segments: [InvitationStatus, number, string][] = [
@@ -117,10 +118,10 @@ export default async function OverviewPage() {
         </div>
         <div className="flex shrink-0 flex-wrap items-start gap-2">
           {loadConfig().email.mode === "live" && <CheckInboxButton />}
-          <Link href="/tracker" className="rounded-lg border border-stone-200 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-50">
+          <Link href="/tracker" className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
             View tracker
           </Link>
-          <Link href="/upload" className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700">
+          <Link href="/upload" className="btn-primary rounded-full px-4 py-2 text-sm font-medium text-white">
             New campaign
           </Link>
         </div>
@@ -133,25 +134,27 @@ export default async function OverviewPage() {
           const body = (
             <>
               <p className="text-xs text-stone-500">{k.label}</p>
-              <p className={`mt-2 text-2xl font-semibold tabular-nums ${k.tone ?? "text-stone-900"}`}>{k.value}</p>
+              <p className={`mt-2 font-display text-3xl font-medium tabular-nums ${k.tone ?? "text-stone-900"}`}>
+                <span data-count={k.count} data-format={k.pct ? "pct" : undefined}>{k.value}</span>
+              </p>
               <p className="mt-0.5 h-4 truncate text-xs text-stone-400">{k.sub ?? ""}</p>
             </>
           );
           return k.status ? (
-            <Link key={k.label} href={`/tracker?status=${k.status}`} className="rounded-xl border border-stone-200 bg-white p-4 transition hover:border-leaf-300 hover:shadow-sm">
+            <Link key={k.label} href={`/tracker?status=${k.status}`} data-reveal className="glass glass-lift rounded-2xl p-4">
               {body}
             </Link>
           ) : (
-            <div key={k.label} className="rounded-xl border border-stone-200 bg-white p-4">
+            <div key={k.label} data-reveal className="glass rounded-2xl p-4">
               {body}
             </div>
           );
         })}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-3 [&>*]:min-w-0">
         <Card title="Campaign progress" className="lg:col-span-2">
-          <div className="flex h-3 overflow-hidden rounded-full bg-stone-100">
+          <div data-bar className="flex h-3 overflow-hidden rounded-full bg-white/60 ring-1 ring-inset ring-stone-900/5">
             {segments.map(([st, n, cls]) =>
               n ? <div key={st} title={`${st}: ${n}`} className={cls} style={{ width: `${(n / s.total) * 100}%` }} /> : null,
             )}
@@ -174,7 +177,9 @@ export default async function OverviewPage() {
           <dl className="space-y-3 text-sm">
             <div className="flex items-baseline justify-between">
               <dt className="text-stone-500">Committed</dt>
-              <dd className="text-xl font-semibold tabular-nums text-stone-900">{inr(budget.committed)}</dd>
+              <dd className="font-display text-2xl font-medium tabular-nums text-stone-900">
+                <span data-count={budget.committed} data-format="inr">{inr(budget.committed)}</span>
+              </dd>
             </div>
             <div className="flex items-baseline justify-between">
               <dt className="text-stone-500">Confirmed deals at standard</dt>
@@ -184,13 +189,13 @@ export default async function OverviewPage() {
               <dt className="text-stone-500">Headroom kept vs. max</dt>
               <dd className="tabular-nums text-leaf-700">{inr(budget.savedVsMax)}</dd>
             </div>
-            <div className="border-t border-stone-100 pt-3">
+            <div className="border-t border-white/70 pt-3">
               <div className="flex items-baseline justify-between text-xs text-stone-500">
                 <span>Campaign ceiling</span>
                 <span className="tabular-nums">{inr(budget.ceilingTotal)}</span>
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
-                <div className="h-full rounded-full bg-leaf-500" style={{ width: `${Math.min(100, (budget.committed / budget.ceilingTotal) * 100)}%` }} />
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/60 ring-1 ring-inset ring-stone-900/5">
+                <div data-bar className="h-full rounded-full bg-gradient-to-r from-leaf-400 to-leaf-600" style={{ width: `${Math.min(100, (budget.committed / budget.ceilingTotal) * 100)}%` }} />
               </div>
             </div>
           </dl>
@@ -208,7 +213,7 @@ export default async function OverviewPage() {
             ["Paid above standard", inr(analytics.premiumOverStandard), "what negotiation added"],
             ["Kept under maximum", inr(analytics.keptUnderMax), "approved budget not used"],
           ].map(([label, value, sub]) => (
-            <div key={label} className="rounded-lg bg-stone-50 px-3 py-2">
+            <div key={label} className="rounded-xl border border-white/70 bg-white/45 px-3 py-2.5">
               <dt className="text-xs text-stone-500">{label}</dt>
               <dd className="text-lg font-semibold tabular-nums text-stone-900">{value}</dd>
               <dd className="text-xs text-stone-400">{sub}</dd>
@@ -224,7 +229,7 @@ export default async function OverviewPage() {
               {analytics.unsuccessful.map((u) => (
                 <li key={u.reason} className="flex items-center gap-3 text-sm">
                   <span className="w-64 shrink-0 truncate text-stone-700 sm:w-80">{u.reason}</span>
-                  <span className="h-2 rounded-full bg-stone-300" style={{ width: `${Math.max(6, (u.count / analytics.total) * 100)}%`, maxWidth: "40%" }} />
+                  <span data-bar className="h-2 rounded-full bg-gradient-to-r from-stone-300 to-stone-400" style={{ width: `${Math.max(6, (u.count / analytics.total) * 100)}%`, maxWidth: "40%" }} />
                   <span className="tabular-nums text-stone-900">{u.count}</span>
                 </li>
               ))}
@@ -252,7 +257,7 @@ export default async function OverviewPage() {
             ? `Emailed to ${report.emails.map((e) => e.to).join(", ")} ${report.emails[0].sentAt ? relativeTime(report.emails[0].sentAt, now) : ""} with subject “${report.subject}”.`
             : `Sent automatically to ${campaign.managerEmails.join(", ")} once every invitation is resolved. Preview of the email body:`}
         </p>
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-stone-50 p-4 font-mono text-xs leading-6 text-stone-800 ring-1 ring-stone-200">
+        <pre className="mt-3 overflow-x-auto rounded-xl bg-white/55 p-4 font-mono text-xs leading-6 text-stone-800 ring-1 ring-white/80">
           {report.lines.map((line, i) => {
             const open = report.remaining.includes(records[i].inviteId);
             return (
@@ -284,7 +289,7 @@ export default async function OverviewPage() {
           ))}
         </dl>
         {delivery.failedRows.length > 0 && (
-          <ul className="mt-4 divide-y divide-stone-100 text-sm">
+          <ul className="mt-4 divide-y divide-white/70 text-sm">
             {delivery.failedRows.slice(0, 8).map((f) => (
               <li key={f.key} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                 <span className="text-stone-800">
@@ -297,12 +302,12 @@ export default async function OverviewPage() {
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         <Card title="Needs attention" action={<span className="text-xs text-stone-400">{attention.length + inFlight.length}</span>}>
           {attention.length + inFlight.length === 0 ? (
             <p className="text-sm text-stone-500">Nothing waiting on you.</p>
           ) : (
-            <ul className="-my-2 divide-y divide-stone-100">
+            <ul className="-my-2 divide-y divide-white/70">
               {[...attention, ...inFlight].map((r) => (
                 <li key={r.inviteId}>
                   <Link href={`/tracker/${r.inviteId}`} className="-mx-2 flex items-start justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-stone-50">

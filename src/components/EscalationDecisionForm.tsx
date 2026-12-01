@@ -57,7 +57,7 @@ export function EscalationDecisionForm({
   ];
 
   return (
-    <div className="mt-4 rounded-lg border border-amber-200 bg-white p-4">
+    <div className="mt-4 rounded-xl border border-amber-200 bg-white/70 p-4">
       <p className="text-sm font-medium text-stone-900">{existing ? "Update your decision" : "Record your decision"}</p>
       <p className="mt-0.5 text-xs text-stone-500">For your team&apos;s records. The agent will not email the creator or change this invitation&apos;s status.</p>
       <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Decision">
@@ -69,7 +69,7 @@ export function EscalationDecisionForm({
             aria-checked={outcome === o.v}
             onClick={() => setOutcome(o.v)}
             className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset ${
-              outcome === o.v ? "bg-leaf-700 text-white ring-leaf-700" : "bg-white text-stone-700 ring-stone-200 hover:bg-stone-50"
+              outcome === o.v ? "btn-primary text-white ring-transparent" : "bg-white/55 text-stone-700 ring-white/80 hover:bg-white/85"
             }`}
           >
             {o.label}
@@ -103,7 +103,7 @@ export function EscalationDecisionForm({
         />
       </label>
       <div className="mt-3 flex items-center gap-3">
-        <button onClick={save} disabled={busy || feeInvalid} className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white hover:bg-leaf-700 disabled:opacity-60">
+        <button onClick={save} disabled={busy || feeInvalid} className="btn-primary rounded-full px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
           {busy ? "Saving…" : "Save decision"}
         </button>
         {msg && <span className={`text-xs ${msg.ok ? "text-leaf-700" : "text-rose-700"}`}>{msg.text}</span>}

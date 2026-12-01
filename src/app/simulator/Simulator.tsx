@@ -127,10 +127,10 @@ export function Simulator({ initialInvite }: { initialInvite?: string }) {
         </div>
         {view.campaign && (
           <div className="flex shrink-0 gap-2 whitespace-nowrap">
-            <button onClick={reset} disabled={!!busy} className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50 disabled:opacity-50">
+            <button onClick={reset} disabled={!!busy} className="glass-pill rounded-full px-3 py-2 text-sm text-stone-700 disabled:opacity-50">
               Reset
             </button>
-            <button onClick={demo} disabled={!!busy} className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700 disabled:opacity-60">
+            <button onClick={demo} disabled={!!busy} className="btn-primary rounded-full px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
               {busy === "demo" ? "Running…" : "Run full demo"}
             </button>
           </div>
@@ -140,14 +140,14 @@ export function Simulator({ initialInvite }: { initialInvite?: string }) {
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">{error}</p>}
 
       {!view.campaign ? (
-        <section className="rounded-xl border border-dashed border-leaf-200 bg-leaf-50/50 px-6 py-12 text-center">
+        <section className="glass rounded-2xl border-dashed !border-leaf-300/70 px-6 py-12 text-center">
           <p className="text-sm font-medium text-leaf-900">No campaign running</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-stone-500">Upload a workbook and start a campaign, or load the 12-creator sample in one click.</p>
           <div className="mt-5 flex justify-center gap-2">
-            <Link href="/upload" className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
+            <Link href="/upload" className="glass-pill rounded-full px-3 py-2 text-sm text-stone-700">
               Upload workbook
             </Link>
-            <button onClick={loadSample} disabled={!!busy} className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white hover:bg-leaf-700 disabled:opacity-60">
+            <button onClick={loadSample} disabled={!!busy} className="btn-primary rounded-full px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
               {busy === "sample" ? "Starting…" : "Start sample campaign"}
             </button>
           </div>
@@ -155,8 +155,8 @@ export function Simulator({ initialInvite }: { initialInvite?: string }) {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
           {/* Invitation list */}
-          <aside className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-            <div className="border-b border-stone-100 px-4 py-3">
+          <aside className="overflow-hidden glass rounded-2xl">
+            <div className="border-b border-white/70 px-4 py-3">
               <p className="text-sm font-semibold text-stone-800">{view.campaign.name}</p>
               <p className="text-xs text-stone-500">
                 {view.stats?.resolved}/{view.stats?.total} resolved · {view.stats?.completionPct}%
@@ -165,7 +165,7 @@ export function Simulator({ initialInvite }: { initialInvite?: string }) {
                 <div className="h-full rounded-full bg-leaf-500 transition-all" style={{ width: `${view.stats?.completionPct ?? 0}%` }} />
               </div>
             </div>
-            <ul className="max-h-[560px] divide-y divide-stone-100 overflow-y-auto">
+            <ul className="max-h-[560px] divide-y divide-white/70 overflow-y-auto">
               {view.records.map((r) => (
                 <li key={r.inviteId}>
                   <button
@@ -189,7 +189,7 @@ export function Simulator({ initialInvite }: { initialInvite?: string }) {
           {/* Selected invitation */}
           {record && (
             <section className="min-w-0 space-y-5">
-              <div className="rounded-xl border border-stone-200 bg-white p-5">
+              <div className="glass rounded-2xl p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="font-mono text-xs text-stone-500">{record.inviteId}</p>
@@ -212,7 +212,7 @@ export function Simulator({ initialInvite }: { initialInvite?: string }) {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-stone-200 bg-white p-5">
+              <div className="glass rounded-2xl p-5">
                 <p className="text-sm font-semibold text-stone-800">Simulate the creator&apos;s next move</p>
                 {TERMINAL.includes(record.status) && (
                   <p className="mt-1 text-xs text-amber-800">
@@ -275,13 +275,13 @@ function DecisionCard({ result }: { result: StepResult }) {
   const reply = result.record.messages.filter((m) => m.direction === "INBOUND").at(-1);
   const interp = result.decision.event === "REPLY" ? reply?.interpretation : undefined;
   return (
-    <div className="rounded-xl border border-leaf-200 bg-leaf-50/60 p-5 text-sm">
+    <div className="glass rounded-2xl !border-leaf-200 !bg-leaf-50/55 p-5 text-sm">
       <p className="text-xs font-semibold uppercase tracking-wider text-leaf-800">What just happened</p>
       <div className="mt-3 grid gap-4 xl:grid-cols-2">
         <div>
           <p className="text-xs text-stone-500">1 · Reply understood as</p>
           {interp ? (
-            <pre className="mt-1 overflow-x-auto rounded-lg bg-white p-3 font-mono text-xs text-stone-700 ring-1 ring-stone-200">
+            <pre className="mt-1 overflow-x-auto rounded-xl bg-white/70 p-3 font-mono text-xs text-stone-700 ring-1 ring-stone-200">
               {JSON.stringify(interp, null, 2)}
             </pre>
           ) : (

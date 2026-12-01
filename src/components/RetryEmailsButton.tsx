@@ -28,7 +28,7 @@ export function RetryEmailsButton({ campaignId }: { campaignId: string }) {
   return (
     <span className="flex items-center gap-2">
       {msg && <span className="text-xs text-stone-500">{msg}</span>}
-      <button onClick={retry} disabled={busy} className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-50 disabled:opacity-60">
+      <button onClick={retry} disabled={busy} className="glass-pill rounded-full !border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-50 disabled:opacity-60">
         {busy ? "Retrying…" : "Retry failed emails"}
       </button>
     </span>

@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-stone-200 bg-white">
-      <h2 className="border-b border-stone-100 px-5 py-3 text-sm font-semibold text-stone-800">{title}</h2>
+    <section className="glass rounded-2xl">
+      <h2 className="border-b border-white/70 px-5 py-3 text-sm font-semibold text-stone-800">{title}</h2>
       <div className="px-5 py-4">{children}</div>
     </section>
   );
@@ -119,7 +119,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
       </header>
 
       {r.status === "ESCALATED" && (
-        <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-5">
+        <section className="glass rounded-2xl !border-amber-200 !bg-amber-50/60 p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
             Escalated · {r.escalationDecision ? "decision recorded" : "decision required"}
           </p>

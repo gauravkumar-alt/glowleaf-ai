@@ -13,8 +13,8 @@ const DELIVERY_LABEL: Record<string, { text: string; cls: string }> = {
 
 export function Conversation({ record, title = "Email conversation", delivery }: { record: InvitationRecord; title?: string; delivery?: DeliveryInfo }) {
   return (
-    <div className="rounded-xl border border-stone-200 bg-white">
-      <p className="border-b border-stone-100 px-5 py-3 text-sm font-semibold text-stone-800">
+    <div className="glass rounded-2xl">
+      <p className="border-b border-white/70 px-5 py-3 text-sm font-semibold text-stone-800">
         {title} <span className="font-normal text-stone-500">({record.messages.length})</span>
       </p>
       <ol className="space-y-3 p-5">

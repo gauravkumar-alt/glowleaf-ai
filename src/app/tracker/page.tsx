@@ -29,7 +29,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
       {view ? (
         <TrackerTable records={view.records} initialStatus={initialStatus} initialQuery={typeof q === "string" ? q : ""} />
       ) : (
-        <Link href="/upload" className="inline-flex rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white hover:bg-leaf-700">
+        <Link href="/upload" className="inline-flex btn-primary rounded-full px-4 py-2 text-sm font-medium text-white">
           Upload campaign
         </Link>
       )}
