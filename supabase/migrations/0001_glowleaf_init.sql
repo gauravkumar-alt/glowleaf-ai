@@ -152,6 +152,17 @@ begin
   revoke all on function public.glowleaf_create_campaign(jsonb, jsonb, jsonb) from public;
   revoke all on function public.glowleaf_save_record(jsonb, integer, jsonb) from public;
   revoke all on function public.glowleaf_claim_outbox(integer, integer, timestamptz) from public;
+  -- Supabase grants new functions to its public roles by default; take that back explicitly.
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on function public.glowleaf_create_campaign(jsonb, jsonb, jsonb) from anon;
+    revoke all on function public.glowleaf_save_record(jsonb, integer, jsonb) from anon;
+    revoke all on function public.glowleaf_claim_outbox(integer, integer, timestamptz) from anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on function public.glowleaf_create_campaign(jsonb, jsonb, jsonb) from authenticated;
+    revoke all on function public.glowleaf_save_record(jsonb, integer, jsonb) from authenticated;
+    revoke all on function public.glowleaf_claim_outbox(integer, integer, timestamptz) from authenticated;
+  end if;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.glowleaf_create_campaign(jsonb, jsonb, jsonb) to service_role;
     grant execute on function public.glowleaf_save_record(jsonb, integer, jsonb) to service_role;

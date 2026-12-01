@@ -24,6 +24,25 @@ export function supabaseSecretKey(env: Env = process.env): string | null {
   return v ? v : null;
 }
 
+export type SupabaseKeyKind = "secret" | "publishable" | "anon-legacy" | "service-role-legacy" | "unknown";
+
+/** Identifies which Supabase key was supplied (by prefix / JWT role claim) without revealing it. */
+export function supabaseKeyKind(key: string | null): SupabaseKeyKind {
+  if (!key) return "unknown";
+  if (key.startsWith("sb_secret_")) return "secret";
+  if (key.startsWith("sb_publishable_")) return "publishable";
+  if (key.startsWith("eyJ")) {
+    try {
+      const role = JSON.parse(Buffer.from(key.split(".")[1] ?? "", "base64url").toString("utf8")).role;
+      if (role === "service_role") return "service-role-legacy";
+      if (role === "anon") return "anon-legacy";
+    } catch {
+      /* not a JWT */
+    }
+  }
+  return "unknown";
+}
+
 export function loadConfig(env: Env = process.env): AppConfig {
   const forceSimulation = (env.SIMULATION_MODE ?? "true").toLowerCase() !== "false";
 

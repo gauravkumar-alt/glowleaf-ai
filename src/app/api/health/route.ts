@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadConfig } from "@/lib/config";
+import { loadConfig, supabaseKeyKind, supabaseSecretKey } from "@/lib/config";
 import { getService } from "@/lib/server/container";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,16 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const c = loadConfig();
   const deep = new URL(req.url).searchParams.get("deep") === "1";
-  const storage = deep ? await getService().storageHealth().catch((e: unknown) => ({ ok: false, detail: String(e) })) : undefined;
+  let storage = deep ? await getService().storageHealth().catch((e: unknown) => ({ ok: false, detail: String(e) })) : undefined;
+  if (storage && c.storage.mode === "supabase") {
+    const kind = supabaseKeyKind(supabaseSecretKey());
+    if (kind === "publishable" || kind === "anon-legacy") {
+      storage = {
+        ok: false,
+        detail: `SUPABASE_SECRET_KEY holds the ${kind === "publishable" ? "publishable (sb_publishable_…)" : "anon"} key, which cannot write data. Use the secret key (sb_secret_…) from Supabase → Project Settings → API Keys.`,
+      };
+    }
+  }
   return NextResponse.json(
     {
       ok: storage ? storage.ok : true,

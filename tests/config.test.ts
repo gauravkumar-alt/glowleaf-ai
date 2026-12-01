@@ -53,3 +53,16 @@ describe("supabase key names", () => {
     expect(loadConfig({ SUPABASE_URL: "u", SUPABASE_SECRET_KEY: "  " }).storage.mode).toBe("local-file");
   });
 });
+
+describe("supabaseKeyKind", () => {
+  const jwt = (role: string) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString("base64url")}.sig`;
+  it("tells secret keys from publishable / anon keys without needing the value", async () => {
+    const { supabaseKeyKind } = await import("@/lib/config");
+    expect(supabaseKeyKind("sb_secret_abc")).toBe("secret");
+    expect(supabaseKeyKind("sb_publishable_abc")).toBe("publishable");
+    expect(supabaseKeyKind(jwt("service_role"))).toBe("service-role-legacy");
+    expect(supabaseKeyKind(jwt("anon"))).toBe("anon-legacy");
+    expect(supabaseKeyKind("garbage")).toBe("unknown");
+    expect(supabaseKeyKind(null)).toBe("unknown");
+  });
+});
