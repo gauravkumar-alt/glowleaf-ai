@@ -1,46 +1,123 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Creator, Invitation } from "@/lib/domain/types";
-import type { ValidationIssue } from "@/lib/domain/workbook";
+import type { SheetPreview, ValidationIssue } from "@/lib/domain/workbook";
 
 interface ValidateResponse {
   valid: boolean;
   errors: ValidationIssue[];
   warnings: ValidationIssue[];
-  summary?: { creators: number; invitations: number };
   creators?: Creator[];
   invitations?: Invitation[];
+  preview?: { Creators?: SheetPreview; Invitations?: SheetPreview } | null;
 }
+type Grid = { name: string; headers: string[]; rows: { rowNumber: number; cells: string[] }[] };
+type Sheets = Record<"Creators" | "Invitations", Grid | undefined>;
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const norm = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
+
+function toGrids(p: ValidateResponse["preview"]): Sheets {
+  const g = (s?: SheetPreview): Grid | undefined => (s ? { name: s.name, headers: [...s.headers], rows: s.rows.map((r) => ({ rowNumber: r.rowNumber, cells: [...r.cells] })) } : undefined);
+  return { Creators: g(p?.Creators), Invitations: g(p?.Invitations) };
+}
+
+/** Plain CSV of all problems, for sharing or fixing offline. */
+function downloadReport(fileName: string | undefined, r: ValidateResponse) {
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["Type", "Code", "Sheet", "Row", "Column", "Problem", "Why it matters", "How to fix"].map(esc).join(",")];
+  for (const [type, list] of [["Error", r.errors], ["Warning", r.warnings]] as const) {
+    for (const i of list) lines.push([type, i.code, i.sheet, i.row, i.column, i.message, i.why, i.fix].map(esc).join(","));
+  }
+  const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${(fileName ?? "workbook").replace(/\.xlsx?$/i, "")}-validation-report.csv` });
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"validate" | "start" | null>(null);
   const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState<ValidateResponse | null>(null);
-  const [startKey, setStartKey] = useState<string>("");
-  const [starting, setStarting] = useState(false);
+  const [grids, setGrids] = useState<Sheets>({ Creators: undefined, Invitations: undefined });
+  const [edited, setEdited] = useState(false);
+  const [startKey, setStartKey] = useState("");
   const [startError, setStartError] = useState<string | null>(null);
-  const router = useRouter();
 
-  /** Sends the same file again to /api/campaigns; the server re-validates before any email goes out. */
-  async function start() {
-    if (!file || starting) return;
-    setStarting(true);
+  async function validate(body: BodyInit, headers?: HeadersInit) {
+    setBusy("validate");
     setStartError(null);
     try {
-      const body = new FormData();
-      body.append("file", file);
+      const res = await fetch("/api/workbook/validate", { method: "POST", body, headers });
+      const data = (await res.json()) as ValidateResponse;
+      setResult(data);
+      if (data.preview) setGrids(toGrids(data.preview));
+      setStartKey(crypto.randomUUID());
+    } catch {
+      setResult({ valid: false, errors: [{ code: "UNREADABLE_FILE", message: "Could not reach the server. Please try again." }], warnings: [] });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function pick(f: File) {
+    setFile(f);
+    setResult(null);
+    setEdited(false);
+    setGrids({ Creators: undefined, Invitations: undefined });
+    const body = new FormData();
+    body.append("file", f);
+    validate(body);
+  }
+
+  const sheetsJson = () => {
+    const out: Record<string, string[][]> = {};
+    for (const key of ["Creators", "Invitations"] as const) {
+      const g = grids[key];
+      if (g) out[g.name] = [g.headers, ...g.rows.map((r) => r.cells)];
+    }
+    return JSON.stringify({ sheets: out });
+  };
+
+  function revalidate() {
+    validate(sheetsJson(), { "content-type": "application/json" });
+    setEdited(true);
+  }
+
+  function editCell(sheet: "Creators" | "Invitations", rowIdx: number, col: number, value: string) {
+    setGrids((g) => {
+      const grid = g[sheet];
+      if (!grid) return g;
+      const rows = grid.rows.map((r, i) => (i === rowIdx ? { ...r, cells: r.cells.map((c, j) => (j === col ? value : c)) } : r));
+      return { ...g, [sheet]: { ...grid, rows } };
+    });
+    setEdited(true);
+  }
+
+  async function start() {
+    if (!result?.valid || busy) return;
+    setBusy("start");
+    setStartError(null);
+    try {
       // Same key on every retry of this click, so a double-click or network retry can't start twice.
-      const res = await fetch("/api/campaigns", { method: "POST", body, headers: { "Idempotency-Key": startKey } });
+      const headers: HeadersInit = { "Idempotency-Key": startKey };
+      let res: Response;
+      if (edited || !file) {
+        res = await fetch("/api/campaigns", { method: "POST", body: sheetsJson(), headers: { ...headers, "content-type": "application/json" } });
+      } else {
+        const body = new FormData();
+        body.append("file", file);
+        res = await fetch("/api/campaigns", { method: "POST", body, headers });
+      }
       const data = await res.json();
       if (!res.ok) {
         setStartError(data?.error?.message ?? "Could not start the campaign.");
-        if (data?.validation) setResult({ valid: false, errors: data.validation.errors, warnings: data.validation.warnings });
+        if (data?.validation) setResult({ ...result, valid: false, errors: data.validation.errors, warnings: data.validation.warnings });
         return;
       }
       router.push("/simulator");
@@ -48,33 +125,20 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
     } catch {
       setStartError("Could not reach the server. It is safe to try again.");
     } finally {
-      setStarting(false);
-    }
-  }
-
-  async function check(f: File) {
-    setFile(f);
-    setResult(null);
-    setBusy(true);
-    try {
-      const body = new FormData();
-      body.append("file", f);
-      const res = await fetch("/api/workbook/validate", { method: "POST", body });
-      setResult((await res.json()) as ValidateResponse);
-      setStartKey(crypto.randomUUID());
-      setStartError(null);
-    } catch {
-      setResult({ valid: false, errors: [{ code: "UNREADABLE_FILE", message: "Could not reach the server. Please try again." }], warnings: [] });
-    } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   function reset() {
     setFile(null);
     setResult(null);
+    setEdited(false);
+    setGrids({ Creators: undefined, Invitations: undefined });
     if (inputRef.current) inputRef.current.value = "";
   }
+
+  const issues = useMemo(() => [...(result?.errors ?? []), ...(result?.warnings ?? [])], [result]);
+  const alreadyStarted = result?.warnings.some((w) => w.code === "ALREADY_STARTED");
 
   return (
     <div className="space-y-6">
@@ -89,11 +153,9 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
           e.preventDefault();
           setDragging(false);
           const f = e.dataTransfer.files?.[0];
-          if (f) check(f);
+          if (f) pick(f);
         }}
-        className={`rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center transition ${
-          dragging ? "border-leaf-400 bg-leaf-50" : "border-stone-200"
-        }`}
+        className={`rounded-xl border-2 border-dashed bg-white px-6 py-10 text-center transition ${dragging ? "border-leaf-400 bg-leaf-50" : "border-stone-200"}`}
       >
         <svg viewBox="0 0 24 24" className="mx-auto h-9 w-9 text-leaf-500" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
           <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
@@ -112,7 +174,7 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) check(f);
+            if (f) pick(f);
           }}
         />
         <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
@@ -126,24 +188,118 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
         </div>
       </div>
 
-      {busy && (
+      {busy === "validate" && (
         <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-5 py-4 text-sm text-stone-600">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-leaf-200 border-t-leaf-600" />
-          Validating {file?.name}…
+          Checking {edited ? "your edits" : file?.name}…
         </div>
       )}
 
-      {result && !result.valid && <ErrorPanel fileName={file?.name} result={result} onReset={reset} />}
-      {result && result.valid && (
-        <ValidPanel
-          fileName={file?.name}
-          result={result}
-          onReset={reset}
-          onStart={start}
-          starting={starting}
-          startError={startError}
-          liveEmail={liveEmail}
-        />
+      {result && (
+        <>
+          {/* Status + actions */}
+          <section className={`overflow-hidden rounded-xl border bg-white ${result.valid ? "border-leaf-200" : "border-rose-200"}`}>
+            <div className={`flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${result.valid ? "" : "bg-rose-50"}`}>
+              <div>
+                <p className={`text-sm font-semibold ${result.valid ? "text-leaf-900" : "text-rose-900"}`}>
+                  {result.valid
+                    ? `Workbook is valid${edited ? " (with your edits)" : file ? ` — ${file.name}` : ""}`
+                    : `${result.errors.length} problem${result.errors.length === 1 ? "" : "s"} found${edited ? " after your edits" : file ? ` in ${file.name}` : ""}`}
+                </p>
+                <p className={`text-xs ${result.valid ? "text-stone-500" : "text-rose-800/80"}`}>
+                  {result.valid
+                    ? `${result.creators?.length ?? 0} creators · ${result.invitations?.length ?? 0} invitations${result.warnings.length ? ` · ${result.warnings.length} warning${result.warnings.length === 1 ? "" : "s"} to review` : ""}`
+                    : "No emails have been sent. Fix the highlighted cells below and re-check, or upload a corrected file."}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {issues.length > 0 && (
+                  <button onClick={() => downloadReport(file?.name, result)} className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
+                    Download error report (CSV)
+                  </button>
+                )}
+                <button onClick={reset} className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
+                  Upload another file
+                </button>
+                {result.valid && (
+                  <button
+                    onClick={start}
+                    disabled={busy !== null}
+                    className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {busy === "start"
+                      ? "Starting…"
+                      : `${alreadyStarted ? "Start again anyway · " : liveEmail ? "" : "Start campaign · "}${liveEmail ? `Send ${result.invitations?.length ?? 0} real emails` : `send ${result.invitations?.length ?? 0} offers`}`}
+                  </button>
+                )}
+              </div>
+            </div>
+            {startError && <p className="border-t border-rose-100 bg-rose-50 px-5 py-2 text-sm text-rose-800">{startError}</p>}
+            {result.valid && <Summary result={result} />}
+          </section>
+
+          {/* Issues with why / how to fix */}
+          {issues.length > 0 && (
+            <section className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+              <h2 className="border-b border-stone-100 px-5 py-3 text-sm font-semibold text-stone-800">
+                {result.errors.length ? `Errors (${result.errors.length})` : ""}
+                {result.errors.length && result.warnings.length ? " · " : ""}
+                {result.warnings.length ? `Warnings (${result.warnings.length})` : ""}
+              </h2>
+              <ul className="divide-y divide-stone-100">
+                {issues.map((i, idx) => {
+                  const isError = idx < result.errors.length;
+                  return (
+                    <li key={idx} className="px-5 py-3">
+                      <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+                        <p className="text-sm text-stone-900">
+                          <span className={`mr-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${isError ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-900"}`}>
+                            {isError ? "Error" : "Warning"}
+                          </span>
+                          {i.message}
+                        </p>
+                        <IssueLocation i={i} />
+                      </div>
+                      {(i.why || i.fix) && (
+                        <dl className="mt-1.5 grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-[auto_1fr]">
+                          {i.why && (
+                            <>
+                              <dt className="text-stone-400">Why it matters</dt>
+                              <dd className="text-stone-600">{i.why}</dd>
+                            </>
+                          )}
+                          {i.fix && (
+                            <>
+                              <dt className="text-stone-400">How to fix</dt>
+                              <dd className="text-stone-700">{i.fix}</dd>
+                            </>
+                          )}
+                        </dl>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {/* Editable sheets with highlighted cells */}
+          {(grids.Creators || grids.Invitations) && (
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-stone-600">
+                  {result.valid ? "Your data. You can still edit a cell and re-check." : "Edit the highlighted cells, then re-check. Nothing is sent until the workbook is valid and you press Start."}
+                </p>
+                <button onClick={revalidate} disabled={busy !== null} className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50">
+                  {busy === "validate" ? "Checking…" : "Re-check edits"}
+                </button>
+              </div>
+              {(["Creators", "Invitations"] as const).map((key) =>
+                grids[key] ? <EditableSheet key={key} grid={grids[key]!} issues={issues} errorsCount={result.errors.length} onEdit={(r, c, v) => editCell(key, r, c, v)} /> : null,
+              )}
+            </section>
+          )}
+        </>
       )}
     </div>
   );
@@ -153,7 +309,7 @@ function IssueLocation({ i }: { i: ValidationIssue }) {
   const parts = [i.sheet, i.row ? `Row ${i.row}` : null, i.column].filter(Boolean);
   if (!parts.length) return null;
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex shrink-0 flex-wrap gap-1">
       {parts.map((p) => (
         <span key={p} className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[11px] text-stone-600">
           {p}
@@ -163,145 +319,97 @@ function IssueLocation({ i }: { i: ValidationIssue }) {
   );
 }
 
-function ErrorPanel({ fileName, result, onReset }: { fileName?: string; result: ValidateResponse; onReset: () => void }) {
-  const n = result.errors.length;
-  return (
-    <section className="overflow-hidden rounded-xl border border-rose-200 bg-white">
-      <div className="flex flex-col gap-3 border-b border-rose-100 bg-rose-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-rose-900">
-            {n} problem{n === 1 ? "" : "s"} found{fileName ? ` in ${fileName}` : ""}
-          </p>
-          <p className="text-xs text-rose-800/80">No emails have been sent. Fix the workbook and upload it again.</p>
-        </div>
-        <button onClick={onReset} className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-sm font-medium text-rose-800 hover:bg-rose-100">
-          Upload corrected file
-        </button>
-      </div>
-      <ul className="divide-y divide-stone-100">
-        {result.errors.map((e, idx) => (
-          <li key={idx} className="flex flex-col gap-1.5 px-5 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-            <p className="text-sm text-stone-800">{e.message}</p>
-            <IssueLocation i={e} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function ValidPanel({
-  fileName,
-  result,
-  onReset,
-  onStart,
-  starting,
-  startError,
-  liveEmail,
+function EditableSheet({
+  grid,
+  issues,
+  errorsCount,
+  onEdit,
 }: {
-  fileName?: string;
-  result: ValidateResponse;
-  onReset: () => void;
-  onStart: () => void;
-  starting: boolean;
-  startError: string | null;
-  liveEmail: boolean;
+  grid: Grid;
+  issues: ValidationIssue[];
+  errorsCount: number;
+  onEdit: (rowIdx: number, col: number, value: string) => void;
 }) {
-  const creators = result.creators ?? [];
-  const invitations = result.invitations ?? [];
-  const byId = new Map(creators.map((c) => [c.creatorId, c]));
-  const campaigns = [...new Set(invitations.map((i) => i.campaign))];
-  const budgetStd = invitations.reduce((s, i) => s + (byId.get(i.creatorId)?.standardFee ?? 0), 0);
-  const budgetMax = invitations.reduce((s, i) => s + (byId.get(i.creatorId)?.maxFee ?? 0), 0);
+  // Map issues to cells: by sheet + row + (column header, loosely matched). Unknown column → whole row.
+  const cellIssues = new Map<string, { msg: string; error: boolean }>();
+  issues.forEach((i, idx) => {
+    if (i.sheet !== grid.name || !i.row) return;
+    const col = i.column ? grid.headers.findIndex((h) => norm(h) === norm(i.column!) || norm(h).includes(norm(i.column!))) : -1;
+    const key = `${i.row}:${col}`;
+    const prev = cellIssues.get(key);
+    cellIssues.set(key, { msg: prev ? `${prev.msg}\n${i.message}` : i.message, error: (prev?.error ?? false) || idx < errorsCount });
+  });
+  const rowsWithIssues = grid.rows.filter((r) => [...cellIssues.keys()].some((k) => k.startsWith(`${r.rowNumber}:`))).length;
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-xl border border-leaf-200 bg-white">
-        <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-leaf-100 text-leaf-700">
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden>
-                <path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z" />
-              </svg>
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-leaf-900">Workbook is valid{fileName ? ` — ${fileName}` : ""}</p>
-              <p className="text-xs text-stone-500">
-                {creators.length} creators · {invitations.length} invitations · {campaigns.join(", ")}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={onReset} className="rounded-lg border border-stone-200 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
-              Replace file
-            </button>
-            <button
-              onClick={onStart}
-              disabled={starting}
-              className="rounded-lg bg-leaf-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-leaf-700 disabled:cursor-wait disabled:opacity-60"
-            >
-              {starting ? "Starting…" : `${liveEmail ? "Send" : "Start campaign ·"} ${result.invitations?.length ?? 0} ${liveEmail ? "real emails" : "offers"}`}
-            </button>
-          </div>
-        </div>
-        {startError && <p className="border-t border-rose-100 bg-rose-50 px-5 py-2 text-sm text-rose-800">{startError}</p>}
-        {result.warnings.length > 0 && (
-          <ul className="border-t border-amber-100 bg-amber-50/60 px-5 py-3 text-sm text-amber-900">
-            {result.warnings.map((w, i) => (
-              <li key={i}>⚠ {w.message}</li>
-            ))}
-          </ul>
-        )}
-        <div className="grid grid-cols-2 border-t border-stone-100 sm:grid-cols-4">
-          <Stat label="Invitations" value={String(invitations.length)} />
-          <Stat label="Creators" value={String(creators.length)} />
-          <Stat label="Budget at standard fees" value={inr(budgetStd)} />
-          <Stat label="Budget ceiling (max fees)" value={inr(budgetMax)} />
-        </div>
-      </section>
-
-      <section className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-        <h2 className="border-b border-stone-100 px-5 py-3 text-sm font-semibold text-stone-800">Invitations preview</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="bg-stone-50 text-left text-xs text-stone-500">
-              <tr>
-                {["Invite", "Creator", "Niche", "Deliverables", "Deadline", "Standard fee", "Max fee"].map((h) => (
-                  <th key={h} className="px-5 py-2 font-medium">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {invitations.map((i) => {
-                const c = byId.get(i.creatorId);
-                return (
-                  <tr key={i.inviteId} className="text-stone-700">
-                    <td className="whitespace-nowrap px-5 py-2.5 font-mono text-xs text-stone-900">{i.inviteId}</td>
-                    <td className="px-5 py-2.5">
-                      <p className="text-stone-900">{c?.name}</p>
-                      <p className="text-xs text-stone-500">{c?.email}</p>
-                    </td>
-                    <td className="px-5 py-2.5">{c?.niche}</td>
-                    <td className="px-5 py-2.5">{i.deliverables}</td>
-                    <td className="whitespace-nowrap px-5 py-2.5 tabular-nums">{i.postingDeadline}</td>
-                    <td className="whitespace-nowrap px-5 py-2.5 tabular-nums">{c ? inr(c.standardFee) : "–"}</td>
-                    <td className="whitespace-nowrap px-5 py-2.5 tabular-nums">{c ? inr(c.maxFee) : "–"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+    <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+      <p className="border-b border-stone-100 px-5 py-2.5 text-sm font-semibold text-stone-800">
+        {grid.name} <span className="font-normal text-stone-500">· {grid.rows.length} rows{rowsWithIssues ? ` · ${rowsWithIssues} with issues` : ""}</span>
+      </p>
+      <div className="max-h-[420px] overflow-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="sticky top-0 bg-stone-50 text-left text-xs text-stone-500">
+            <tr>
+              <th className="w-14 px-3 py-2 font-medium">Row</th>
+              {grid.headers.map((h, i) => (
+                <th key={i} className="px-2 py-2 font-medium">
+                  {h || <span className="text-stone-300">(blank)</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {grid.rows.map((r, ri) => {
+              const rowIssue = cellIssues.get(`${r.rowNumber}:-1`);
+              return (
+                <tr key={r.rowNumber} className={rowIssue ? (rowIssue.error ? "bg-rose-50/60" : "bg-amber-50/60") : ""} title={rowIssue?.msg}>
+                  <td className="px-3 py-1 font-mono text-xs text-stone-400">{r.rowNumber}</td>
+                  {r.cells.map((c, ci) => {
+                    const issue = cellIssues.get(`${r.rowNumber}:${ci}`);
+                    return (
+                      <td key={ci} className="px-1 py-1">
+                        <input
+                          value={c}
+                          onChange={(e) => onEdit(ri, ci, e.target.value)}
+                          title={issue?.msg}
+                          aria-invalid={Boolean(issue?.error)}
+                          aria-label={`${grid.name} row ${r.rowNumber} ${grid.headers[ci] ?? ""}`}
+                          className={`w-full min-w-[90px] rounded border px-2 py-1 text-sm outline-none focus:border-leaf-400 ${
+                            issue ? (issue.error ? "border-rose-300 bg-rose-50 text-rose-900" : "border-amber-300 bg-amber-50") : "border-transparent hover:border-stone-200"
+                          }`}
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Summary({ result }: { result: ValidateResponse }) {
+  const creators = result.creators ?? [];
+  const invitations = result.invitations ?? [];
+  const byId = new Map(creators.map((c) => [c.creatorId, c]));
+  const std = invitations.reduce((s, i) => s + (byId.get(i.creatorId)?.standardFee ?? 0), 0);
+  const max = invitations.reduce((s, i) => s + (byId.get(i.creatorId)?.maxFee ?? 0), 0);
   return (
-    <div className="border-stone-100 px-5 py-3 [&:not(:first-child)]:border-l">
-      <p className="text-xs text-stone-500">{label}</p>
-      <p className="mt-1 text-lg font-semibold tabular-nums text-stone-900">{value}</p>
+    <div className="grid grid-cols-2 border-t border-stone-100 sm:grid-cols-4">
+      {[
+        ["Invitations", String(invitations.length)],
+        ["Creators", String(creators.length)],
+        ["Budget at standard fees", inr(std)],
+        ["Budget ceiling (max fees)", inr(max)],
+      ].map(([label, value]) => (
+        <div key={label} className="border-stone-100 px-5 py-3 [&:not(:first-child)]:border-l">
+          <p className="text-xs text-stone-500">{label}</p>
+          <p className="mt-1 text-lg font-semibold tabular-nums text-stone-900">{value}</p>
+        </div>
+      ))}
     </div>
   );
 }

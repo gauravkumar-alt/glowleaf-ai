@@ -13,6 +13,8 @@ export interface StoredCampaign {
   summarySentAt: string | null;
   /** Received emails that could not be matched safely and wait for a human decision. */
   reviewQueue?: ReviewItem[];
+  /** Fingerprint of the creators + invitations, to warn when the same list is started twice. */
+  contentHash?: string;
 }
 
 export interface ReviewItem {

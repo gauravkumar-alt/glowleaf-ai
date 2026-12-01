@@ -7,7 +7,7 @@ import { createRecord, isFollowUpDue, isTerminal, step, type EngineEvent, type E
 import { buildSummaryEmails, isCampaignComplete, SUMMARY_SUBJECT, summaryLine } from "@/lib/domain/report";
 import { DEMO_SCRIPT, simReplyText, type SimAction } from "@/lib/domain/sim-scenarios";
 import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
-import { validateWorkbookBuffer, type WorkbookValidationResult } from "@/lib/domain/workbook";
+import { explain, validateWorkbookBuffer, type ValidationIssue, type WorkbookValidationResult } from "@/lib/domain/workbook";
 import { matchInbound, sameMailbox, stripQuotedReply, type CampaignCandidates } from "@/lib/domain/inbound";
 import { groundInterpretation } from "@/lib/domain/interpretation";
 import { simulateInterpretation } from "@/lib/domain/sim-interpreter";
@@ -42,6 +42,10 @@ export interface InboxPollResult {
   /** Ignored on purpose: auto-replies, bounces, our own emails, empty replies. */
   skipped: { from: string; subject: string; reason: string }[];
 }
+
+/** Fingerprint of a campaign's data (not the file bytes), so a re-saved copy of the same list is recognised. */
+const contentHashOf = (v: WorkbookValidationResult) =>
+  createHash("sha256").update(JSON.stringify({ c: v.creators, i: v.invitations })).digest("hex");
 
 const emptyPollResult = (checked: number): InboxPollResult => ({ checked, processed: [], alreadyProcessed: 0, needsReview: [], skipped: [] });
 /** How many recent campaigns replies are matched against (covers late replies and opt-outs). */
@@ -126,19 +130,55 @@ export class CampaignService {
    * Validates the workbook and, only if valid, creates the campaign and sends initial offers.
    * Idempotent: the same key (default = file hash) returns the existing campaign without re-sending.
    */
+  /**
+   * Validates a workbook (pure checks) and adds warnings that need stored data:
+   * the same data was already started as a campaign, or creators already have open invitations elsewhere.
+   */
+  async validateWorkbook(bytes: Uint8Array): Promise<WorkbookValidationResult> {
+    const v = validateWorkbookBuffer(bytes, { today: this.now().slice(0, 10) });
+    if (!v.valid) return v;
+    return { ...v, warnings: [...v.warnings, ...(await this.startConflicts(v))] };
+  }
+
+  private async startConflicts(v: WorkbookValidationResult): Promise<ValidationIssue[]> {
+    const out: ValidationIssue[] = [];
+    const hash = contentHashOf(v);
+    const campaigns = await this.repo.listCampaigns(MATCH_CAMPAIGNS);
+    const same = campaigns.find((c) => c.contentHash === hash);
+    if (same) {
+      out.push(explain({ code: "ALREADY_STARTED", message: `This exact list of invitations was already started on ${same.createdAt.slice(0, 10)} as campaign ${same.id} (${same.name}).` }));
+    }
+    const emails = new Set(v.creators.map((c) => c.email.toLowerCase()));
+    const clashes: string[] = [];
+    for (const c of campaigns.filter((x) => x.status === "ACTIVE" && x.id !== same?.id)) {
+      for (const r of await this.repo.listRecords(c.id)) {
+        if (!isTerminal(r.status) && [...emails].some((e) => sameMailbox(e, r.creator.email))) clashes.push(`${r.creator.name} (${r.inviteId} in ${c.id})`);
+      }
+    }
+    if (clashes.length) {
+      out.push(explain({
+        code: "OPEN_ELSEWHERE",
+        message: `${clashes.length} creator invitation(s) are still open in another campaign: ${clashes.slice(0, 5).join(", ")}${clashes.length > 5 ? ", …" : ""}.`,
+      }));
+    }
+    return out;
+  }
+
   async startCampaign(
     bytes: Uint8Array,
     idempotencyKey?: string,
-  ): Promise<{ ok: true; created: boolean; campaign: StoredCampaign } | { ok: false; validation: WorkbookValidationResult }> {
-    const validation = validateWorkbookBuffer(bytes);
+  ): Promise<{ ok: true; created: boolean; campaign: StoredCampaign; warnings: ValidationIssue[] } | { ok: false; validation: WorkbookValidationResult }> {
+    const validation = validateWorkbookBuffer(bytes, { today: this.now().slice(0, 10) });
     if (!validation.valid) return { ok: false, validation };
 
-    const startKey = idempotencyKey?.trim() || `file:${createHash("sha256").update(bytes).digest("hex")}`;
+    // Default key = the workbook's data, so a retried start (file or edited rows) never creates a second campaign.
+    const startKey = idempotencyKey?.trim() || `data:${contentHashOf(validation)}`;
     const existing = await this.repo.findCampaignByStartKey(startKey);
     if (existing) {
       await this.dispatchOutbox(); // finish any sends a crashed first attempt left behind
-      return { ok: true, created: false, campaign: existing };
+      return { ok: true, created: false, campaign: existing, warnings: validation.warnings };
     }
+    const warnings = [...validation.warnings, ...(await this.startConflicts(validation))];
 
     const now = this.now();
     const id = `CMP-${createHash("sha256").update(startKey).digest("hex").slice(0, 10).toUpperCase()}`;
@@ -160,18 +200,19 @@ export class CampaignService {
       status: "ACTIVE",
       completedAt: null,
       summarySentAt: null,
+      contentHash: contentHashOf(validation),
     };
     try {
       await this.repo.createCampaign(campaign, records, outbox);
     } catch (e) {
       if (e instanceof ConflictError) {
         const raced = await this.repo.findCampaignByStartKey(startKey);
-        if (raced) return { ok: true, created: false, campaign: raced };
+        if (raced) return { ok: true, created: false, campaign: raced, warnings };
       }
       throw e;
     }
     await this.dispatchOutbox();
-    return { ok: true, created: true, campaign };
+    return { ok: true, created: true, campaign, warnings };
   }
 
   // ---------------------------------------------------------------- events

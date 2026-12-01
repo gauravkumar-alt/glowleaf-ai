@@ -31,8 +31,8 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 
 | Method & path | What it does |
 |---|---|
-| `POST /api/workbook/validate` | Validate a workbook (multipart field `file`). Sends nothing. |
-| `POST /api/campaigns` | Validate + start a campaign and send initial offers. Optional `Idempotency-Key` header (defaults to the file hash). 201 created · 200 already existed · 422 invalid |
+| `POST /api/workbook/validate` | Validate a workbook: multipart `file`, raw .xlsx bytes, or JSON `{ "sheets": { "Creators": [[…]], "Invitations": [[…]] } }`. Every issue has location + `why` + `fix`; `preview` returns the sheets as displayed. Sends nothing. |
+| `POST /api/campaigns` | Validate + start a campaign and send initial offers (same body formats as validate). Optional `Idempotency-Key` header (defaults to a fingerprint of the data). 201 created · 200 already existed · 422 invalid. Non-blocking `warnings` (e.g. `ALREADY_STARTED`, `OPEN_ELSEWHERE`, `PAST_DEADLINE`) |
 | `GET /api/campaigns/current` | Latest campaign, every invitation record, stats |
 | `GET /api/campaigns/:id` | One campaign |
 | `GET /api/campaigns/:id/invitations/:inviteId` | One invitation record with full history |
