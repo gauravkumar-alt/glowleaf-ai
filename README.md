@@ -38,6 +38,8 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 | `POST /api/campaigns/:id/invitations/:inviteId/timeout` | The reply wait passed (reminder once, then NO_RESPONSE) |
 | `POST /api/campaigns/:id/followups` | Process every invitation whose wait expired (for a scheduler) |
 | `GET /api/campaigns/:id/outbox` | Every email produced, with delivery status |
+| `GET /api/campaigns/:id/report` | Final report lines (`INV-001 \| CONFIRMED \| 12000`), completeness, summary delivery status |
+| `POST /api/campaigns/:id/report` | Send the summary if every invitation is resolved (automatic anyway; never sends twice). 409 if still open |
 | `POST /api/campaigns/:id/invitations/:inviteId/simulate` | Simulation only: `{ "action": "ACCEPT" \| ... }` |
 | `POST /api/campaigns/:id/demo` | Simulation only: scripted outcome for every open invitation |
 | `POST /api/simulation/reset` | Simulation only: wipe all data |

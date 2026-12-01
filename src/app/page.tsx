@@ -48,6 +48,7 @@ export default async function OverviewPage() {
   }
 
   const { campaign, records, stats: s } = view;
+  const report = (await getService().getReport(campaign.id))!;
   const budget = budgetSummary(records);
   const activity = recentActivity(records, 8);
   const now = Date.now();
@@ -131,11 +132,7 @@ export default async function OverviewPage() {
               </li>
             ))}
           </ul>
-          {s.completionPct === 100 && (
-            <p className="mt-4 rounded-lg bg-leaf-50 px-3 py-2 text-sm text-leaf-800">
-              Every invitation is resolved. The outreach summary goes to the brand manager (built in Phase 7).
-            </p>
-          )}
+
         </Card>
 
         <Card title="Budget">
@@ -164,6 +161,39 @@ export default async function OverviewPage() {
           </dl>
         </Card>
       </div>
+
+      <Card
+        title="Creator outreach summary"
+        action={
+          report.emails.length ? (
+            <span className="rounded-full bg-leaf-50 px-2 py-0.5 text-xs font-medium text-leaf-800 ring-1 ring-inset ring-leaf-200">
+              {report.emails.every((e) => e.status === "SENT") ? "Sent" : "Sending"}
+            </span>
+          ) : (
+            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 ring-1 ring-inset ring-stone-200">
+              Waiting on {report.remaining.length} invitation{report.remaining.length === 1 ? "" : "s"}
+            </span>
+          )
+        }
+      >
+        <p className="text-sm text-stone-600">
+          {report.emails.length
+            ? `Emailed to ${report.emails.map((e) => e.to).join(", ")} ${report.emails[0].sentAt ? relativeTime(report.emails[0].sentAt, now) : ""} with subject “${report.subject}”.`
+            : `Sent automatically to ${campaign.managerEmails.join(", ")} once every invitation is resolved. Preview of the email body:`}
+        </p>
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-stone-50 p-4 font-mono text-xs leading-6 text-stone-800 ring-1 ring-stone-200">
+          {report.lines.map((line, i) => {
+            const open = report.remaining.includes(records[i].inviteId);
+            return (
+              <span key={line} className={open ? "text-stone-400" : undefined}>
+                {line}
+                {open ? "   ← still open" : ""}
+                {"\n"}
+              </span>
+            );
+          })}
+        </pre>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Needs attention" action={<span className="text-xs text-stone-400">{attention.length + inFlight.length}</span>}>

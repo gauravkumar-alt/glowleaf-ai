@@ -4,6 +4,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { createRecord, isFollowUpDue, isTerminal, step, type EngineEvent, type EngineResult } from "@/lib/domain/engine";
+import { buildSummaryEmails, isCampaignComplete, SUMMARY_SUBJECT, summaryLine } from "@/lib/domain/report";
 import { DEMO_SCRIPT, simReplyText, type SimAction } from "@/lib/domain/sim-scenarios";
 import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
 import { validateWorkbookBuffer, type WorkbookValidationResult } from "@/lib/domain/workbook";
@@ -20,6 +21,8 @@ export interface ServiceOptions {
 }
 
 const SEND_LEASE_MS = 2 * 60_000;
+/** Outbox entries for campaign-level emails (the summary) use this in place of an invitation ID. */
+const SUMMARY_INVITE_ID = "*";
 const MAX_SEND_ATTEMPTS = 3;
 
 export class NotFoundError extends Error {
@@ -33,6 +36,18 @@ export interface CampaignView {
   campaign: StoredCampaign;
   records: InvitationRecord[];
   stats: CampaignStats;
+}
+
+export interface CampaignReport {
+  campaignId: string;
+  complete: boolean;
+  /** Invitations that are still open (report waits for these). */
+  remaining: string[];
+  subject: string;
+  /** Exactly the lines the summary email contains, in workbook order. */
+  lines: string[];
+  /** Summary emails queued/sent (one per brand manager). Empty until the campaign completes. */
+  emails: { to: string; body: string; status: string; queuedAt: string; sentAt: string | null }[];
 }
 
 export interface CampaignStats {
@@ -266,6 +281,34 @@ export class CampaignService {
     return this.repo.healthCheck();
   }
 
+  // ---------------------------------------------------------------- report
+
+  /** Current state of the final report: preview lines, whether complete, and delivery status. */
+  async getReport(campaignId?: string): Promise<CampaignReport | null> {
+    const campaign = campaignId ? await this.repo.getCampaign(campaignId) : await this.repo.getLatestCampaign();
+    if (!campaign) return null;
+    const records = await this.repo.listRecords(campaign.id);
+    const summaries = (await this.repo.listOutbox({ campaignId: campaign.id })).filter((o) => o.email.kind === "SUMMARY");
+    return {
+      campaignId: campaign.id,
+      complete: isCampaignComplete(records),
+      remaining: records.filter((r) => !isTerminal(r.status)).map((r) => r.inviteId),
+      subject: SUMMARY_SUBJECT,
+      lines: records.map(summaryLine),
+      emails: summaries.map((o) => ({ to: o.email.to, body: o.email.body, status: o.status, queuedAt: o.createdAt, sentAt: o.sentAt })),
+    };
+  }
+
+  /**
+   * Sends the summary if the campaign is complete (no-op if it was already sent).
+   * Normally this happens automatically; this is for an explicit retry from the API.
+   */
+  async sendReport(campaignId: string): Promise<CampaignReport> {
+    await this.requireCampaign(campaignId);
+    if (await this.queueSummaryIfComplete(campaignId)) await this.dispatchOutbox();
+    return (await this.getReport(campaignId))!;
+  }
+
   // ---------------------------------------------------------------- internals
 
   private ctx(now: string) {
@@ -305,19 +348,40 @@ export class CampaignService {
       const event = await buildEvent(record);
       const now = this.now();
       const res = step(record, event, this.ctx(now));
+      let saved: InvitationRecord;
       try {
-        const saved = await this.repo.saveRecord(
+        saved = await this.repo.saveRecord(
           res.record,
           record.version,
           res.emails.map((e) => this.toOutbox(campaignId, inviteId, e, now)),
         );
-        await this.dispatchOutbox();
-        return { ...res, record: saved };
       } catch (e) {
         if (e instanceof ConflictError && attempt < 2) continue; // someone else updated it; re-run on fresh state
         throw e;
       }
+      if (isTerminal(saved.status)) await this.queueSummaryIfComplete(campaignId);
+      await this.dispatchOutbox();
+      return { ...res, record: saved };
     }
     throw new ConflictError();
+  }
+
+  /**
+   * When every invitation is final, queues the "Creator outreach summary" exactly once.
+   * Safe under retries and races: the summary's outbox key is fixed per campaign + manager,
+   * so a second attempt finds it already there. Returns true if the campaign is complete.
+   */
+  private async queueSummaryIfComplete(campaignId: string): Promise<boolean> {
+    const campaign = await this.repo.getCampaign(campaignId);
+    if (!campaign) return false;
+    if (campaign.summarySentAt) return true;
+    const records = await this.repo.listRecords(campaignId);
+    if (!isCampaignComplete(records)) return false;
+    const now = this.now();
+    const emails = buildSummaryEmails(campaignId, records, this.opts.brandEmail, now);
+    // Outbox first, then mark the campaign: a crash in between just re-adds the same (deduplicated) emails.
+    await this.repo.addOutbox(emails.map((e) => this.toOutbox(campaignId, SUMMARY_INVITE_ID, e, now)));
+    await this.repo.updateCampaign({ ...campaign, status: "COMPLETED", completedAt: campaign.completedAt ?? now, summarySentAt: now });
+    return true;
   }
 }

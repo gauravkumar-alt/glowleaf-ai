@@ -65,6 +65,7 @@ export type EmailKind =
   | "DECLINE"
   | "ESCALATION_HOLD" // neutral "we'll get back to you" to the creator
   | "ESCALATION" // to the brand manager
+  | "SUMMARY" // final outreach summary to the brand manager
   | "CREATOR_REPLY";
 
 export interface EmailMessage {

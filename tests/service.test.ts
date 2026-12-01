@@ -212,8 +212,9 @@ describe("simulation demo", () => {
     for (const r of view.records) {
       if (r.negotiatedFee !== null) expect(r.negotiatedFee).toBeLessThanOrEqual(r.creator.maxFee);
     }
-    const escalations = mailer.sent.filter((e) => e.audience === "MANAGER");
+    const escalations = mailer.sent.filter((e) => e.kind === "ESCALATION");
     expect(escalations.map((e) => e.subject).sort()).toEqual(["ESCALATION [INV-005]", "ESCALATION [INV-006]"]);
+    expect(mailer.sent.filter((e) => e.kind === "SUMMARY")).toHaveLength(1);
     // running the demo again does nothing: everything is terminal
     const before = mailer.sent.length;
     await svc.runDemo(cid);
