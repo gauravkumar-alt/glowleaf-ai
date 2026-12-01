@@ -25,7 +25,9 @@ function check(error: PgError, what: string): void {
   if (!error) return;
   if (error.code === "23505" || error.code === "GL409") throw new ConflictError(error.message);
   if (error.code === "42P01" || error.code === "PGRST205" || error.code === "PGRST202") {
-    throw new StorageError(`Supabase is missing the Glowleaf tables/functions (${what}). Run supabase/migrations/0001_glowleaf_init.sql in the SQL Editor.`);
+    throw new StorageError(
+      `Supabase is missing the Glowleaf tables/functions (${what}). Run supabase/migrations/0001_glowleaf_init.sql in the SQL Editor. [${error.code}: ${error.message}]`,
+    );
   }
   throw new StorageError(`Supabase ${what} failed: ${error.message}`);
 }
