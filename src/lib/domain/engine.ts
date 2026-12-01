@@ -188,6 +188,11 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
   const meta = { intent: interp.intent, requestedFee: interp.requested_fee };
 
   if (isTerminal(r.status)) {
+    if (interp.intent === "OPT_OUT" && !r.optedOut) {
+      // Late opt-out: the status stays as it was, but this creator is never emailed again.
+      r.optedOut = true;
+      return decide("R12_OPT_OUT", `Late opt-out recorded (invitation was ${r.status}): no further emails`, meta);
+    }
     return decide("IGNORED_TERMINAL", `Reply recorded; no action because invitation is ${r.status}`, meta);
   }
 
@@ -211,7 +216,9 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
 
       case "ACCEPT":
         if (fee !== null && fee > r.currentOffer) return handleFeeRequest(fee); // "yes, for ₹X" is really a counter
-        return confirm(fee ?? r.currentOffer, "R2_ACCEPT_CONFIRM");
+        // A "yes" naming LESS than we offered is most likely a misread or an old amount: never deal on it.
+        if (fee !== null && fee < r.currentOffer) return askClarificationOrDecline();
+        return confirm(r.currentOffer, "R2_ACCEPT_CONFIRM");
 
       case "COUNTEROFFER":
         if (fee === null) return askClarificationOrDecline(); // wants more but named no amount
@@ -228,7 +235,12 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
   }
 
   function handleFeeRequest(fee: number): EngineResult {
-    if (fee <= r.currentOffer || fee <= r.creator.maxFee) {
+    // Asking for exactly what is on the table is an acceptance of that fee.
+    if (fee === r.currentOffer) return confirm(fee, "R2_ACCEPT_CONFIRM");
+    // Asking for LESS than what is on the table is not how negotiation works; it is far more likely
+    // a misread (old/quoted amount). Safer to ask than to lock in a deal on it.
+    if (fee < r.currentOffer) return askClarificationOrDecline();
+    if (fee <= r.creator.maxFee) {
       return confirm(fee, "R3_ACCEPT_REQUESTED_WITHIN_MAX"); // Rule 3
     }
     if (!r.counteredAtMax) {

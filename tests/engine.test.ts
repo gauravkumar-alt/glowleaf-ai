@@ -122,11 +122,16 @@ describe("required negotiation cases", () => {
     expect(kinds(creatorEmails).filter((k) => k === "COUNTER_AT_MAX")).toHaveLength(1);
   });
 
-  it("5c. after counter at max, a lower counter within max is accepted", () => {
-    expect(run([reply("COUNTEROFFER", 20000), reply("COUNTEROFFER", 14500)]).r).toMatchObject({
-      status: "CONFIRMED",
-      negotiatedFee: 14500,
-    });
+  it("5c. after counter at max, a fee BELOW what is on the table is clarified, never auto-confirmed", () => {
+    // Asking for less than offered is almost always a misread (e.g. an old/quoted amount), so the
+    // safer path is one clarification rather than locking in a deal on that number.
+    const { r } = run([reply("COUNTEROFFER", 20000), reply("COUNTEROFFER", 14500)]);
+    expect(r).toMatchObject({ status: "NEGOTIATING", negotiatedFee: null, currentOffer: 15000 });
+    expect(r.decisions.at(-1)!.rule).toBe("R8_ASK_CLARIFICATION");
+  });
+
+  it("5d. after counter at max, asking for exactly the max offer confirms it", () => {
+    expect(run([reply("COUNTEROFFER", 20000), reply("COUNTEROFFER", 15000)]).r).toMatchObject({ status: "CONFIRMED", negotiatedFee: 15000 });
   });
 
   it("6. unclear reply → one clarification; still unclear → DECLINED", () => {

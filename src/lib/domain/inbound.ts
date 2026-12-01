@@ -39,19 +39,30 @@ export function extractInviteId(subject: string): string | null {
   return subject.match(/\[([A-Za-z0-9_-]+)\]/)?.[1] ?? null;
 }
 
-/** Keeps only what the creator wrote: drops quoted history and common signatures. */
+/**
+ * Keeps only what the creator newly wrote: drops quoted history (so old amounts in our earlier
+ * emails are never read as new terms) and signatures (so phone numbers, pincodes and follower
+ * counts are never read as fees). Used for every reply, whichever way it arrives.
+ */
 export function stripQuotedReply(text: string): string {
-  const cutMarkers = [
-    /^On [\s\S]{0,300}?wrote:\s*$/im, // Gmail / Apple Mail ("On Mon, 1 Dec 2026 at 10:00, X <x@y> wrote:")
-    /^-{2,}\s*Original Message\s*-{2,}/im, // Outlook
-    /^From:\s.+$/im, // Outlook forwarded header block
-    /^_{5,}$/m, // Outlook separator
-    /^Sent from my \w+/im, // mobile signature
+  const cutMarkers: { re: RegExp; allowAtStart: boolean }[] = [
+    // Gmail / Apple Mail: "On Mon, 1 Dec 2026 at 10:00, X <x@y> wrote:" (may wrap onto a second line)
+    { re: /^On\s[^\n]{0,200}(?:\n[^\n]{0,200})?\bwrote:\s*$/im, allowAtStart: true },
+    { re: /^-{2,}\s*Original Message\s*-{2,}/im, allowAtStart: true }, // Outlook
+    { re: /^From:\s.+$/im, allowAtStart: true }, // Outlook header block
+    { re: /^_{5,}$/m, allowAtStart: true }, // Outlook separator
+    { re: /^--\s*$/m, allowAtStart: false }, // standard signature delimiter
+    { re: /^(?:sent from my|sent via|get outlook for)\b/im, allowAtStart: false }, // mobile footers
+    // A sign-off on its own line starts the signature: "Regards," / "Thanks!" / "Best,"
+    {
+      re: /^(?:best|best regards|kind regards|warm regards|warmly|regards|cheers|thanks|thank you|thanks (?:&|and) regards|many thanks|sincerely|love|xoxo)[,.! ]*$/im,
+      allowAtStart: false,
+    },
   ];
   let body = text.replace(/\r\n/g, "\n");
-  for (const re of cutMarkers) {
+  for (const { re, allowAtStart } of cutMarkers) {
     const m = body.match(re);
-    if (m && m.index !== undefined && m.index > 0) body = body.slice(0, m.index);
+    if (m && m.index !== undefined && (m.index > 0 || allowAtStart)) body = body.slice(0, m.index);
   }
   return body
     .split("\n")

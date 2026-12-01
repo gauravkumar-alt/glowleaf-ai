@@ -8,7 +8,9 @@ import { buildSummaryEmails, isCampaignComplete, SUMMARY_SUBJECT, summaryLine } 
 import { DEMO_SCRIPT, simReplyText, type SimAction } from "@/lib/domain/sim-scenarios";
 import type { EmailMessage, InvitationRecord } from "@/lib/domain/types";
 import { validateWorkbookBuffer, type WorkbookValidationResult } from "@/lib/domain/workbook";
-import { classifyInbound } from "@/lib/domain/inbound";
+import { classifyInbound, stripQuotedReply } from "@/lib/domain/inbound";
+import { groundInterpretation } from "@/lib/domain/interpretation";
+import { simulateInterpretation } from "@/lib/domain/sim-interpreter";
 import type { Mailer, ReplyInterpreter } from "./adapters";
 import type { InboundEmail } from "@/lib/domain/inbound";
 import type { InboxReader } from "./inbox";
@@ -171,20 +173,26 @@ export class CampaignService {
     inviteId: string,
     input: { body: string; messageId?: string; interpretation?: unknown },
   ): Promise<EngineResult> {
-    const body = String(input.body ?? "").slice(0, 20_000);
+    // Only what the creator newly wrote is read: quoted earlier emails and signatures are removed
+    // on every path (email, API, simulator), so old amounts / phone numbers never become terms.
+    const body = stripQuotedReply(String(input.body ?? "").slice(0, 20_000));
     // Without a caller-supplied id every call is treated as a new reply (a creator may legitimately
     // send the same words twice). Callers that retry must pass a stable messageId to be deduplicated.
     const messageId = input.messageId?.trim() || `in-${randomUUID()}`;
 
     return this.applyEvent(campaignId, inviteId, async (record) => {
-      // Skip the AI call entirely for duplicates and finished invitations.
-      const skipAi = record.messages.some((m) => m.id === messageId) || isTerminal(record.status);
       let interpretation: unknown;
-      if (input.interpretation !== undefined && this.opts.allowInjectedInterpretation) interpretation = input.interpretation;
-      else if (skipAi) interpretation = { intent: "UNCLEAR", requested_fee: null, reason: "Not interpreted (no action possible).", confidence: 1 };
-      else {
+      if (input.interpretation !== undefined && this.opts.allowInjectedInterpretation) {
+        interpretation = input.interpretation;
+      } else if (record.messages.some((m) => m.id === messageId)) {
+        interpretation = { intent: "UNCLEAR", requested_fee: null, reason: "Duplicate delivery; not interpreted.", confidence: 1 };
+      } else if (isTerminal(record.status)) {
+        // Finished invitation: no AI call. A late opt-out must still be recognised and recorded.
+        interpretation = simulateInterpretation(body);
+      } else {
         try {
-          interpretation = await this.interpreter.interpret(body, record);
+          // The AI's fee must actually appear in the creator's text; otherwise it is not trusted.
+          interpretation = groundInterpretation(await this.interpreter.interpret(body, record), body);
         } catch {
           interpretation = null; // AI failure → engine treats as UNCLEAR
         }

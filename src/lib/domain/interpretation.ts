@@ -4,6 +4,7 @@
  * hallucinated or low-confidence AI answer degrades safely to UNCLEAR.
  */
 import { z } from "zod";
+import { feeAppearsIn } from "./fees";
 import { REPLY_INTENTS, type ReplyInterpretation } from "./types";
 
 /** Below this confidence the engine treats the reply as UNCLEAR (rule 7: only clear acceptances count). */
@@ -45,4 +46,24 @@ export function normaliseInterpretation(raw: unknown): NormalisedInterpretation 
     return { intent: "UNCLEAR", requested_fee: fee, reason: v.reason, confidence: v.confidence, adjustedBecause: "LOW_CONFIDENCE" };
   }
   return { intent: v.intent, requested_fee: fee, reason: v.reason, confidence: v.confidence };
+}
+
+/**
+ * Grounding check for AI output: a fee the AI reports must actually appear in the creator's
+ * (cleaned) reply. If it doesn't, the fee is dropped, and for fee-dependent intents the reply
+ * becomes UNCLEAR, so the engine asks for clarification instead of acting on an invented number.
+ * Anything that isn't a well-formed object is passed through untouched (normalise handles it).
+ */
+export function groundInterpretation(raw: unknown, replyText: string): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const r = raw as Record<string, unknown>;
+  const fee = r.requested_fee;
+  if (typeof fee !== "number" || !Number.isFinite(fee) || feeAppearsIn(replyText, fee)) return raw;
+  const feeDependent = r.intent === "ACCEPT" || r.intent === "COUNTEROFFER" || r.intent === "REJECT";
+  return {
+    ...r,
+    intent: feeDependent ? "UNCLEAR" : r.intent,
+    requested_fee: null,
+    reason: `[fee ${fee} not found in the reply] ${typeof r.reason === "string" ? r.reason : ""}`.trim(),
+  };
 }
