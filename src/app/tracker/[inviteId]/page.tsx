@@ -196,7 +196,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
           <Panel title="Campaign">
             <dl>
               <Row label="Campaign">{r.invitation.campaign}</Row>
-              <Row label="Product">{r.invitation.product}</Row>
+              {r.invitation.product && <Row label="Product">{r.invitation.product}</Row>}
               <Row label="Deliverables">{r.invitation.deliverables}</Row>
               <Row label="Posting deadline">{r.invitation.postingDeadline}</Row>
               <Row label="Manager">{r.invitation.managerEmail}</Row>

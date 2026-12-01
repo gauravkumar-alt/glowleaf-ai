@@ -72,6 +72,7 @@ interface ColumnDef<K extends string> {
   key: K;
   label: string; // canonical header shown in errors
   aliases: string[]; // normalised alternatives
+  optional?: boolean; // may be absent (e.g. Mesa's template has no Product column)
 }
 
 const CREATOR_COLUMNS: ColumnDef<keyof Creator>[] = [
@@ -87,9 +88,9 @@ const INVITATION_COLUMNS: ColumnDef<keyof Invitation>[] = [
   { key: "inviteId", label: "Invite ID", aliases: ["invite id", "invitation id", "inviteid"] },
   { key: "creatorId", label: "Creator ID", aliases: ["creator id", "creatorid"] },
   { key: "campaign", label: "Campaign", aliases: ["campaign", "campaign name"] },
-  { key: "product", label: "Product", aliases: ["product"] },
+  { key: "product", label: "Product", aliases: ["product", "product name"], optional: true },
   { key: "deliverables", label: "Deliverables", aliases: ["deliverables"] },
-  { key: "postingDeadline", label: "Posting Deadline", aliases: ["posting deadline", "deadline"] },
+  { key: "postingDeadline", label: "Posting Deadline", aliases: ["posting deadline", "post deadline", "deadline", "posting date", "post date", "due date"] },
   { key: "managerEmail", label: "Manager Email", aliases: ["manager email", "brand manager email"] },
 ];
 
@@ -218,7 +219,9 @@ function mapColumns<K extends string>(
   let ok = true;
   for (const def of defs) {
     const idx = normHeaders.findIndex((h) => def.aliases.includes(h));
-    if (idx === -1) {
+    if (idx === -1 && def.optional) {
+      map[def.key] = -1;
+    } else if (idx === -1) {
       ok = false;
       errors.push({
         code: "MISSING_COLUMN",
@@ -381,6 +384,7 @@ export function validateWorkbookBuffer(input: ArrayBuffer | Uint8Array, opts: Va
     const sheet = iSheet.name;
     let rowOk = true;
     const need = (k: keyof Invitation, label: string) => {
+      if (iMap[k] === -1) return ""; // optional column not in this workbook
       const raw = cells[iMap[k]];
       const v = k === "postingDeadline" ? deadlineToString(raw) : cellToString(raw);
       if (!v) {
@@ -393,6 +397,7 @@ export function validateWorkbookBuffer(input: ArrayBuffer | Uint8Array, opts: Va
     const inviteId = need("inviteId", "Invite ID");
     const creatorId = need("creatorId", "Creator ID");
     const campaign = need("campaign", "Campaign");
+    // Product is optional: if the column exists, each row must fill it; if not, emails omit it.
     const product = need("product", "Product");
     const deliverables = need("deliverables", "Deliverables");
     const postingDeadline = need("postingDeadline", "Posting Deadline");

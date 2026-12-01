@@ -47,7 +47,7 @@ export function buildUserMessage(replyText: string, r: InvitationRecord): string
   const reply = replyText.slice(0, 8000).replace(/<\/?creator_reply>/gi, "[tag removed]");
   return [
     `Invitation ${r.inviteId} to ${r.creator.name}.`,
-    `Campaign brief: ${r.invitation.campaign} — product "${r.invitation.product}", deliverables: ${r.invitation.deliverables}, posting deadline ${r.invitation.postingDeadline}. No exclusivity and no paid-ad usage rights are included.`,
+    `Campaign brief: ${r.invitation.campaign}${r.invitation.product ? ` — product "${r.invitation.product}"` : ""}, deliverables: ${r.invitation.deliverables}, posting deadline ${r.invitation.postingDeadline}. No exclusivity and no paid-ad usage rights are included.`,
     `Fee currently on offer: ${inr(r.currentOffer)}.`,
     lastOut ? `Our last email to the creator (${lastOut.kind}):\n"""\n${lastOut.body.slice(0, 2500)}\n"""` : "",
     `<creator_reply>\n${reply}\n</creator_reply>`,

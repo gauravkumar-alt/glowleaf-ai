@@ -178,8 +178,8 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
           }}
         />
         <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
-          <a href="/samples/glowleaf-sample-campaign.xlsx" download className="text-leaf-700 hover:underline">
-            Download sample workbook
+          <a href="/samples/glowleaf-sample-data.xlsx" download className="font-medium text-leaf-700 hover:underline">
+            Download sample data (Mesa template, 12 creators)
           </a>
           <span className="text-stone-300">·</span>
           <a href="/samples/glowleaf-invalid-example.xlsx" download className="text-stone-500 hover:underline">

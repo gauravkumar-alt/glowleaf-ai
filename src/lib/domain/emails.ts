@@ -20,10 +20,12 @@ function brief(r: InvitationRecord) {
   const i = r.invitation;
   return [
     `Campaign: ${i.campaign}`,
-    `Product: ${i.product}`,
+    i.product ? `Product: ${i.product}` : null,
     `Deliverables: ${i.deliverables}`,
     `Posting deadline: ${i.postingDeadline}`,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function initialOfferBody(r: InvitationRecord) {
