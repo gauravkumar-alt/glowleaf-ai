@@ -8,7 +8,7 @@ export type DeliveryInfo = Record<
 >;
 
 const DELIVERY_LABEL: Record<string, { text: string; cls: string }> = {
-  SENT: { text: "Delivered to provider", cls: "text-leaf-700" },
+  SENT: { text: "Sent", cls: "text-leaf-700" },
   PENDING: { text: "Waiting to send", cls: "text-stone-500" },
   SENDING: { text: "Sending…", cls: "text-stone-500" },
   FAILED: { text: "Not sent", cls: "text-rose-700" },
@@ -96,8 +96,7 @@ export function Conversation({
                     <span className="font-mono">{m.interpretation.intent}</span>
                     {m.interpretation.requested_fee
                       ? ` · ₹${m.interpretation.requested_fee.toLocaleString("en-IN")}`
-                      : ""}{" "}
-                    · confidence {m.interpretation.confidence}
+                      : ""}
                   </p>
                 )}
               </details>

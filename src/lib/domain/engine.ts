@@ -185,7 +185,7 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
       return decide("R10_SEND_REMINDER", "No reply: one reminder sent");
     }
     setStatus("NO_RESPONSE", "No reply after reminder");
-    return decide("R11_MARK_NO_RESPONSE", "No reply after reminder: marked NO_RESPONSE");
+    return decide("R11_MARK_NO_RESPONSE", "No reply after reminder");
   }
 
   // ---- REPLY -------------------------------------------------------------
@@ -306,7 +306,7 @@ export function step(input: InvitationRecord, event: EngineEvent, ctx: EngineCon
       return decide("R8_ASK_CLARIFICATION", "Reply was unclear: asked for clarification once", meta);
     }
     setStatus("DECLINED", "Reply still unclear after clarification");
-    return decide("R9_DECLINE_STILL_UNCLEAR", "Reply still unclear after clarification: marked DECLINED", meta);
+    return decide("R9_DECLINE_STILL_UNCLEAR", "Reply still unclear after clarification", meta);
   }
 
   function escalate(reason: string, rule: RuleId = "R13_ESCALATE"): EngineResult {

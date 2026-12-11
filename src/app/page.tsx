@@ -14,7 +14,7 @@ import {
   type InviteOption,
 } from "@/components/NeedsReviewCard";
 import type { InvitationStatus } from "@/lib/domain/types";
-import { inr, relativeTime } from "@/lib/format";
+import { inr, relativeTime, activityText } from "@/lib/format";
 import { CheckInboxButton } from "@/components/CheckInboxButton";
 import { loadConfig } from "@/lib/config";
 import { getService } from "@/lib/server/container";
@@ -387,13 +387,9 @@ export default async function OverviewPage() {
               analytics.averageConfirmedFee !== null
                 ? inr(analytics.averageConfirmedFee)
                 : "–",
-              "per confirmed deal",
+              "",
             ],
-            [
-              "Paid above standard",
-              inr(analytics.premiumOverStandard),
-              "what negotiation added",
-            ],
+            ["Paid above standard", inr(analytics.premiumOverStandard), ""],
           ].map(([label, value, sub]) => (
             <div
               key={label}
@@ -403,41 +399,10 @@ export default async function OverviewPage() {
               <dd className="text-lg font-semibold tabular-nums text-stone-900">
                 {value}
               </dd>
-              <dd className="text-xs text-stone-400">{sub}</dd>
+              {sub && <dd className="text-xs text-stone-400">{sub}</dd>}
             </div>
           ))}
         </dl>
-        <div className="mt-4">
-          <p className="text-xs font-medium text-stone-500">
-            Why the others did not become deals
-          </p>
-          {analytics.unsuccessful.length === 0 ? (
-            <p className="mt-1 text-sm text-stone-500">
-              {analytics.resolved
-                ? "Every resolved invitation became a deal."
-                : "Nothing resolved yet."}
-            </p>
-          ) : (
-            <ul className="mt-2 space-y-1.5">
-              {analytics.unsuccessful.map((u) => (
-                <li key={u.reason} className="flex items-center gap-3 text-sm">
-                  <span className="w-64 shrink-0 truncate text-stone-700 sm:w-80">
-                    {u.reason}
-                  </span>
-                  <span
-                    data-bar
-                    className="h-2 rounded-full bg-gradient-to-r from-stone-300 to-stone-400"
-                    style={{
-                      width: `${Math.max(6, (u.count / analytics.total) * 100)}%`,
-                      maxWidth: "40%",
-                    }}
-                  />
-                  <span className="tabular-nums text-stone-900">{u.count}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </Card>
 
       <Card
@@ -459,8 +424,8 @@ export default async function OverviewPage() {
       >
         <p className="text-sm text-stone-600">
           {report.emails.length
-            ? `Emailed to ${report.emails.map((e) => e.to).join(", ")} ${report.emails[0].sentAt ? relativeTime(report.emails[0].sentAt, now) : ""} with subject “${report.subject}”.`
-            : `Sent automatically to ${campaign.managerEmails.join(", ")} once every invitation is resolved. Preview of the email body:`}
+            ? `Sent to ${report.emails.map((e) => e.to).join(", ")}${report.emails[0].sentAt ? ` · ${relativeTime(report.emails[0].sentAt, now)}` : ""}`
+            : `Sent to ${campaign.managerEmails.join(", ")} when every invitation is resolved`}
         </p>
         <pre className="mt-3 overflow-x-auto rounded-xl bg-white/55 p-4 font-mono text-xs leading-6 text-stone-800 ring-1 ring-white/80">
           {report.lines.map((line, i) => {
@@ -468,7 +433,6 @@ export default async function OverviewPage() {
             return (
               <span key={line} className={open ? "text-stone-400" : undefined}>
                 {line}
-                {open ? "   ← still open" : ""}
                 {"\n"}
               </span>
             );
@@ -557,7 +521,7 @@ export default async function OverviewPage() {
                       <span className="block truncate text-xs text-stone-500">
                         {r.status === "ESCALATED"
                           ? `${r.escalationDecision ? "Decided" : "Awaiting your decision"} · ${r.escalationReason}`
-                          : r.lastActivity}
+                          : activityText(r.lastActivity)}
                       </span>
                     </span>
                     <StatusBadge status={r.status} />

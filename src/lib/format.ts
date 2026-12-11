@@ -15,3 +15,6 @@ export function relativeTime(iso: string, now: number = Date.now()): string {
 
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Activity text for display: drops internal status codes older records may contain ("…: marked DECLINED"). */
+export const activityText = (s: string) => s.replace(/: marked [A-Z_]+$/, "");

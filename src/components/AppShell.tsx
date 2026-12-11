@@ -61,23 +61,6 @@ export function AppShell({
             </div>
           </div>
           <NavLinks showSimulator={simulated} />
-          <div className="mt-auto hidden p-4 md:block">
-            <div className="rounded-2xl border border-white/70 bg-white/35 p-3">
-              <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-stone-400">
-                Integrations
-              </p>
-              <IntegrationRow label={`AI (${aiName})`} mode={config.ai.mode} />
-              <IntegrationRow label="Email (Resend)" mode={config.email.mode} />
-              <IntegrationRow
-                label="Storage"
-                mode={
-                  config.storage.mode === "supabase" ? "live" : "simulation"
-                }
-                liveText="Supabase"
-                simText="Local file"
-              />
-            </div>
-          </div>
         </div>
       </aside>
 
@@ -130,33 +113,6 @@ export function AppShell({
           <PageReveal>{children}</PageReveal>
         </main>
       </div>
-    </div>
-  );
-}
-
-function IntegrationRow({
-  label,
-  mode,
-  liveText = "Live",
-  simText = "Simulated",
-}: {
-  label: string;
-  mode: "live" | "simulation";
-  liveText?: string;
-  simText?: string;
-}) {
-  const live = mode === "live";
-  return (
-    <div className="flex items-center justify-between py-1.5 text-xs">
-      <span className="text-stone-600">{label}</span>
-      <span
-        className={`flex items-center gap-1.5 font-medium ${live ? "text-leaf-700" : "text-amber-700"}`}
-      >
-        <span
-          className={`h-1.5 w-1.5 rounded-full shadow-[0_0_8px] ${live ? "bg-leaf-500 shadow-leaf-400" : "bg-amber-500 shadow-amber-400"}`}
-        />
-        {live ? liveText : simText}
-      </span>
     </div>
   );
 }
