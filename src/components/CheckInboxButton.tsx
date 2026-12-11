@@ -24,7 +24,9 @@ export function CheckInboxButton() {
     setMsg(null);
     try {
       const res = await fetch("/api/inbox/poll", { method: "POST" });
-      const data = (await res.json()) as PollResult & { error?: { message: string } };
+      const data = (await res.json()) as PollResult & {
+        error?: { message: string };
+      };
       if (!res.ok) setMsg(data.error?.message ?? "Could not check the inbox.");
       else if ("checked" in data) {
         const review = data.needsReview?.length ?? 0;
@@ -32,7 +34,9 @@ export function CheckInboxButton() {
           (data.processed.length
             ? `${data.processed.length} new repl${data.processed.length === 1 ? "y" : "ies"} processed: ${data.processed.map((p) => p.inviteId).join(", ")}.`
             : `No new replies (${data.checked} recent email${data.checked === 1 ? "" : "s"} checked).`) +
-            (review ? ` ${review} need${review === 1 ? "s" : ""} your review.` : ""),
+            (review
+              ? ` ${review} need${review === 1 ? "s" : ""} your review.`
+              : ""),
         );
         router.refresh();
       } else setMsg(data.skipped);
@@ -52,7 +56,9 @@ export function CheckInboxButton() {
       >
         {busy ? "Checking inbox…" : "Check inbox for replies"}
       </button>
-      {msg && <p className="max-w-xs text-right text-xs text-stone-500">{msg}</p>}
+      {msg && (
+        <p className="max-w-xs text-right text-xs text-stone-500">{msg}</p>
+      )}
     </div>
   );
 }

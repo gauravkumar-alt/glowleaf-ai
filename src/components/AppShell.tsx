@@ -60,7 +60,7 @@ export function AppShell({
               <p className="text-xs text-stone-500">Creator negotiation</p>
             </div>
           </div>
-          <NavLinks />
+          <NavLinks showSimulator={simulated} />
           <div className="mt-auto hidden p-4 md:block">
             <div className="rounded-2xl border border-white/70 bg-white/35 p-3">
               <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-stone-400">

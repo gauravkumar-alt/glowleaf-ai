@@ -13,7 +13,10 @@ export function RetryEmailsButton({ campaignId }: { campaignId: string }) {
     setBusy(true);
     setMsg(null);
     try {
-      const res = await fetch(`/api/campaigns/${encodeURIComponent(campaignId)}/outbox/retry`, { method: "POST" });
+      const res = await fetch(
+        `/api/campaigns/${encodeURIComponent(campaignId)}/outbox/retry`,
+        { method: "POST" },
+      );
       const data = await res.json();
       if (!res.ok) setMsg(data?.error?.message ?? "Could not retry.");
       else setMsg(`${data.sent} sent, ${data.failed} still failing.`);
@@ -28,7 +31,11 @@ export function RetryEmailsButton({ campaignId }: { campaignId: string }) {
   return (
     <span className="flex items-center gap-2">
       {msg && <span className="text-xs text-stone-500">{msg}</span>}
-      <button onClick={retry} disabled={busy} className="glass-pill rounded-full !border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-50 disabled:opacity-60">
+      <button
+        onClick={retry}
+        disabled={busy}
+        className="glass-pill rounded-full !border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-50 disabled:opacity-60"
+      >
         {busy ? "Retrying…" : "Retry failed emails"}
       </button>
     </span>
