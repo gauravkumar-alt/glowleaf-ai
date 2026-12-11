@@ -32,3 +32,33 @@ describe("sample data sandbox run", () => {
     expect(await runSampleCampaign()).toBe(await runSampleCampaign());
   });
 });
+
+describe("sample campaign loaded into the agent", () => {
+  it("adds the finished campaign once, every email already sent, and nothing is delivered", async () => {
+    const { MemoryRepository } = await import("@/lib/server/store/memory-store");
+    const { CampaignService } = await import("@/lib/server/service");
+    const { SimulatedInterpreter } = await import("@/lib/server/adapters");
+    const { SAMPLE_CAMPAIGN_ID } = await import("@/lib/server/sample-run");
+    const sent: unknown[] = [];
+    const mailer = { send: async (e: unknown) => (sent.push(e), { id: "x" }) };
+    const repo = new MemoryRepository();
+    const svc = new CampaignService(repo, mailer as never, new SimulatedInterpreter(), { brandEmail: "b@example.com", followUpWaitMs: 1, allowInjectedInterpretation: false, now: () => "2026-12-11T10:00:00.000Z" });
+
+    expect(await svc.loadSampleCampaign()).toEqual({ created: true, campaignId: SAMPLE_CAMPAIGN_ID });
+    expect(await svc.loadSampleCampaign()).toEqual({ created: false, campaignId: SAMPLE_CAMPAIGN_ID });
+    const view = (await svc.getCampaignView())!;
+    expect(view.campaign).toMatchObject({ id: SAMPLE_CAMPAIGN_ID, status: "COMPLETED" });
+    expect(view.campaign.contentHash).toBeUndefined();
+    expect(view.records).toHaveLength(12);
+    expect(view.records.every((r) => r.campaignId === SAMPLE_CAMPAIGN_ID)).toBe(true);
+    expect(view.records.map((r) => r.updatedAt).sort().at(-1)! <= "2026-12-11T10:00:00.000Z").toBe(true);
+    const outbox = await svc.listOutbox(SAMPLE_CAMPAIGN_ID);
+    expect(outbox.length).toBeGreaterThan(0);
+    expect(outbox.every((o) => o.status === "SENT")).toBe(true);
+
+    await svc.dispatchOutbox();
+    expect((await svc.runDueFollowUps()).processed).toEqual([]);
+    expect(sent).toHaveLength(0);
+    expect((await svc.getReport())!.complete).toBe(true);
+  });
+});

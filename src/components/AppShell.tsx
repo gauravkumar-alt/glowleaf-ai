@@ -72,7 +72,7 @@ export function AppShell({ config, children }: { config: AppConfig; children: Re
             ) : (
               <span>
                 {config.email.redirectTo
-                  ? `Real emails are sent via Resend, all to the test inbox ${config.email.redirectTo} (each names its real recipient). Replies from there are read`
+                  ? `Real emails are sent via Resend, redirected to a private test inbox (each names its real recipient). Replies from there are read`
                   : `Real emails are sent via Resend from ${config.email.from}. Creator replies are read`}
                 {config.ai.mode === "live" ? ` by ${aiName}` : ""} as they arrive.
               </span>

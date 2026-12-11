@@ -329,6 +329,12 @@ export class CampaignService {
     await this.repo.reset();
   }
 
+  /** Adds the finished 12-creator sample campaign (every email already marked sent, nothing delivered). Idempotent. */
+  async loadSampleCampaign() {
+    const { seedSampleCampaign } = await import("./sample-run");
+    return seedSampleCampaign(this.repo, this.now());
+  }
+
   // ---------------------------------------------------------------- outbox
 
   /**

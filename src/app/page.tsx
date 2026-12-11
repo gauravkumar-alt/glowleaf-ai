@@ -24,7 +24,14 @@ function Card({ title, action, children, className = "" }: { title: string; acti
 }
 
 export default async function OverviewPage() {
-  const view = await getService().getCampaignView();
+  // A brand-new install shows the finished sample campaign, so the agent is never empty (no email is sent).
+  let view = await getService().getCampaignView();
+  if (!view) {
+    await getService()
+      .loadSampleCampaign()
+      .catch(() => null);
+    view = await getService().getCampaignView();
+  }
 
   if (!view) {
     return (
