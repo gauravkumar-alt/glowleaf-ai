@@ -14,6 +14,7 @@ const NAV = [
   { href: "/upload", label: "Upload campaign", icon: "M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" },
   { href: "/tracker", label: "Campaign tracker", icon: "M4 6h16M4 12h16M4 18h10" },
   { href: "/simulator", label: "Simulator", icon: "M5 4l14 8-14 8V4z" },
+  { href: "/sample", label: "Check sample data", icon: "M4 20V10m6 10V4m6 16v-7m4 7H2" },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));

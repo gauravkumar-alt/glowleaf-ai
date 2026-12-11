@@ -182,6 +182,10 @@ export function UploadWorkbook({ liveEmail = false }: { liveEmail?: boolean }) {
             Download sample data (Mesa template, 12 creators)
           </a>
           <span className="text-stone-300">·</span>
+          <a href="/sample" className="text-leaf-700 hover:underline">
+            See it run on the sample
+          </a>
+          <span className="text-stone-300">·</span>
           <a href="/samples/glowleaf-invalid-example.xlsx" download className="text-stone-500 hover:underline">
             Download a broken example
           </a>

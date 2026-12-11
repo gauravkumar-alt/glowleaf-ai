@@ -42,9 +42,9 @@ export default async function OverviewPage() {
             <Link href="/upload" className="btn-primary rounded-full px-4 py-2 text-sm font-medium text-white">
               Upload campaign
             </Link>
-            <a href="/samples/glowleaf-sample-data.xlsx" download className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
-              Download sample data
-            </a>
+            <Link href="/sample" className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
+              Check sample data
+            </Link>
             <Link href="/simulator" className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
               Try the simulator
             </Link>
@@ -121,9 +121,9 @@ export default async function OverviewPage() {
         </div>
         <div className="flex shrink-0 flex-wrap items-start gap-2">
           {loadConfig().email.mode === "live" && <CheckInboxButton />}
-          <a href="/samples/glowleaf-sample-data.xlsx" download className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
-            Sample data
-          </a>
+          <Link href="/sample" className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
+            Check sample data
+          </Link>
           <Link href="/tracker" className="glass-pill rounded-full px-4 py-2 text-sm text-stone-700">
             View tracker
           </Link>
