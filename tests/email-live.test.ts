@@ -139,6 +139,7 @@ describe("Resend inbound", () => {
       mode: "live",
       from: "a@b.c",
       replyTo: "r@x.resend.app",
+      redirectTo: null,
     });
   });
 });

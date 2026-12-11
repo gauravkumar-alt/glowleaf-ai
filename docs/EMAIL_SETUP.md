@@ -50,3 +50,20 @@ Then set `EMAIL_FROM` to e.g. `Glowleaf Partnerships <partnerships@mail.yourdoma
   auto-replies, bounces and unrelated mail are ignored. Each email is processed exactly once.
 - Sends use Resend idempotency keys, so a retried send can never produce a second email.
 - Switch back to simulation any time: set `SIMULATION_MODE=true` and redeploy.
+
+
+## Test inbox mode (no domain needed)
+
+With the `onboarding@resend.dev` sender, Resend only delivers to your own address. To still run the
+whole flow for real, set:
+
+| Variable | Value |
+|---|---|
+| `EMAIL_REDIRECT_TO` | your Resend sign-up address |
+
+Every email (offers, counters, reminders, escalations, the summary) is then delivered to that inbox.
+The subject is unchanged, and the first line of the body says who the email was really for. Reply
+normally: a reply from the test inbox to an invitation's own reply address (or in its thread) is
+treated as that creator's reply. A reply that only mentions an `[INV-ID]` in the subject still goes
+to the review queue, because one inbox speaks for every creator. Remove the variable once you send
+from a verified domain.

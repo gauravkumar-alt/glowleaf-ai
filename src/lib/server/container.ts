@@ -41,6 +41,7 @@ export function getService(): CampaignService {
         from: config.email.from!,
         replyTo: config.email.replyTo ?? undefined,
         allowlist: parseAllowlist(process.env.EMAIL_ALLOWLIST),
+        redirectTo: config.email.redirectTo ?? undefined,
       })
     : new SimulatedMailer();
   g[INBOX] = inbox;
@@ -52,6 +53,7 @@ export function getService(): CampaignService {
     appUrl,
     inbox,
     brandEmail: config.email.from ? bareAddress(config.email.from) : "partnerships@glowleaf.example.com",
+    testInbox: live ? (config.email.redirectTo ?? undefined) : undefined,
     followUpWaitMs: (Number.isFinite(hours) && hours > 0 ? hours : 72) * 3_600_000,
     allowInjectedInterpretation: config.forceSimulation,
   });

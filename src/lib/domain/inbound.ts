@@ -106,7 +106,7 @@ const ref = (r: InvitationRecord) => ({ campaignId: r.campaignId, inviteId: r.in
  *   3. [INVITE-ID] in the subject + sender is that creator   4. sender alone, only if they have exactly one open invitation
  * A match whose sender is not the invitation's creator always goes to review.
  */
-export function matchInbound(e: InboundEmail, campaigns: CampaignCandidates[], brandEmail: string): InboundMatch {
+export function matchInbound(e: InboundEmail, campaigns: CampaignCandidates[], brandEmail: string, opts: { testInbox?: string } = {}): InboundMatch {
   if (sameMailbox(e.from, brandEmail)) return { action: "SKIP", reason: "sent by Glowleaf itself" };
   const automated = isAutomated(e);
   if (automated) return { action: "SKIP", reason: automated };
@@ -115,8 +115,11 @@ export function matchInbound(e: InboundEmail, campaigns: CampaignCandidates[], b
 
   const all = campaigns.flatMap((c) => c.records);
   const fromCreator = (r: InvitationRecord) => sameMailbox(e.from, r.creator.email);
+  // In test-inbox mode every email went to one tester address, so a reply from it is accepted, but only
+  // on strong evidence (the invitation's own reply address or its email thread), never by guessing.
+  const fromTester = Boolean(opts.testInbox) && sameMailbox(e.from, opts.testInbox!);
   const accept = (r: InvitationRecord, matchedBy: "reply-address" | "thread" | "subject" | "sender"): InboundMatch =>
-    fromCreator(r)
+    fromCreator(r) || (fromTester && (matchedBy === "reply-address" || matchedBy === "thread"))
       ? { action: "REPLY", campaignId: r.campaignId, inviteId: r.inviteId, body, matchedBy }
       : { action: "REVIEW", reason: `Sent from ${e.from}, not ${r.inviteId}'s creator address (${r.creator.email}).`, body, suggestions: [ref(r)] };
 

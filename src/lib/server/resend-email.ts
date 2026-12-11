@@ -36,21 +36,31 @@ export function isRetryableResendError(error: { name?: string; statusCode?: numb
   return code === null || code === 429 || code >= 500;
 }
 
+/** First line of a redirected email: who it was really for, and that replying works. */
+export const redirectNote = (intendedFor: string) =>
+  `[Glowleaf test inbox] This email was addressed to ${intendedFor}. Reply normally and Glowleaf will treat your reply as theirs.\n${"-".repeat(60)}`;
+
 export class ResendMailer implements Mailer {
   readonly mode = "live" as const;
-  constructor(private readonly opts: { client: ResendClient; from: string; replyTo?: string; allowlist?: string[] }) {}
+  constructor(private readonly opts: { client: ResendClient; from: string; replyTo?: string; allowlist?: string[]; redirectTo?: string }) {}
 
   async send(email: EmailMessage): Promise<{ providerId: string }> {
-    if (!isAllowed(email.to, this.opts.allowlist ?? [])) {
-      throw new SendError(`Not sent: ${email.to} is not in EMAIL_ALLOWLIST.`, false, "BLOCKED");
+    // Test inbox mode: deliver to EMAIL_REDIRECT_TO and say at the top who the email was for.
+    // The subject is unchanged, and the stored email (dashboard, report) keeps the real recipient.
+    const redirect = this.opts.redirectTo;
+    const to = redirect ?? email.to;
+    const redirected = Boolean(redirect) && bareAddress(email.to) !== bareAddress(redirect!);
+    const text = redirected ? `${redirectNote(email.to)}\n\n${email.body}` : email.body;
+    if (!isAllowed(to, this.opts.allowlist ?? [])) {
+      throw new SendError(`Not sent: ${to} is not in EMAIL_ALLOWLIST.`, false, "BLOCKED");
     }
     const key = (email.idempotencyKey ?? email.id).slice(0, 256);
     const { data, error } = await this.opts.client.emails.send(
       {
         from: this.opts.from,
-        to: email.to,
+        to,
         subject: email.subject,
-        text: email.body,
+        text,
         // Creator emails get a reply address unique to their invitation; manager emails use the base address.
         ...(this.opts.replyTo ? { replyTo: email.threadId ? replyAddressFor(this.opts.replyTo, email.threadId) : this.opts.replyTo } : {}),
         headers: { "X-Glowleaf-Key": key },

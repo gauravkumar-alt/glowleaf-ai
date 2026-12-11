@@ -16,7 +16,7 @@ export interface AppConfig {
     model: string;
     effort: "low" | "medium" | "high" | "xhigh" | "max";
   };
-  email: { mode: IntegrationMode; from: string | null; replyTo: string | null };
+  email: { mode: IntegrationMode; from: string | null; replyTo: string | null; redirectTo: string | null };
   storage: { mode: "supabase" | "local-file" };
 }
 
@@ -84,6 +84,8 @@ export function loadConfig(env: Env = process.env): AppConfig {
       mode: emailLive ? "live" : "simulation",
       from: has(env.EMAIL_FROM) ? env.EMAIL_FROM!.trim() : null,
       replyTo: has(env.EMAIL_REPLY_TO) ? env.EMAIL_REPLY_TO!.trim() : null,
+      // Test inbox: every email is delivered here instead (the intended recipient is named in the body).
+      redirectTo: has(env.EMAIL_REDIRECT_TO) ? env.EMAIL_REDIRECT_TO!.trim().toLowerCase() : null,
     },
     storage: { mode: supabase ? "supabase" : "local-file" },
   };

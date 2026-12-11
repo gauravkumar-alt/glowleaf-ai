@@ -23,7 +23,7 @@ Copy `.env.example` to `.env.local` and fill in values (see comments in that fil
 |---|---|---|
 | Gemini API (default AI) | Understanding creator replies (works even while emails are simulated) | `GEMINI_API_KEY` (optional: `GEMINI_MODEL`, default `gemini-3.5-flash-lite`) |
 | Claude API (alternative AI) | Same, if you prefer Claude | `ANTHROPIC_API_KEY` (+ `AI_PROVIDER=claude` if both keys are set); `AI_MODE=simulation` forces the keyword reader |
-| Resend | Sending real emails and receiving replies (webhook) | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST` — step-by-step: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) |
+| Resend | Sending real emails and receiving replies (webhook) | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `RESEND_WEBHOOK_SECRET`, `SIMULATION_MODE=false`, optional `EMAIL_ALLOWLIST`, optional `EMAIL_REDIRECT_TO` (test inbox: every email goes to one address) — step-by-step: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md) |
 | Supabase | Persistent storage on Vercel | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` — step-by-step: [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) |
 
 `GET /api/health` shows which integrations are live; `GET /api/health?deep=1` also tests the storage connection.

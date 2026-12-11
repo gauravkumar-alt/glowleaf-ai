@@ -26,6 +26,8 @@ export interface ServiceOptions {
   inbox?: InboxReader;
   /** Public dashboard URL (used for links in escalation emails). */
   appUrl?: string;
+  /** EMAIL_REDIRECT_TO: the inbox that receives every email, so replies from it count as the creator's. */
+  testInbox?: string;
   now?: () => string;
 }
 
@@ -509,7 +511,7 @@ export class CampaignService {
       return { kind: "duplicate" };
     }
 
-    const match = matchInbound(email, byCampaign, this.opts.brandEmail);
+    const match = matchInbound(email, byCampaign, this.opts.brandEmail, { testInbox: this.opts.testInbox });
     if (match.action === "SKIP") return { kind: "skipped", reason: match.reason };
 
     if (match.action === "REPLY") {
