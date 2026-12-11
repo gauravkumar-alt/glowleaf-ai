@@ -111,10 +111,10 @@ export default async function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wider text-leaf-700">Overview</p>
-          <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight text-stone-900">{campaign.name}</h1>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">{campaign.name}</h1>
           <p className="mt-1 text-sm text-stone-500">
             Started {relativeTime(campaign.createdAt, now)} · {campaign.managerEmails.join(", ")}
           </p>
