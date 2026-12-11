@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Conversation } from "@/components/Conversation";
+import { SummaryCard } from "@/components/SummaryCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { highestAsk, outcomeReason, RULE_LABELS } from "@/lib/domain/dashboard";
 import type {
@@ -470,18 +471,14 @@ export default async function SampleDataPage() {
         </ul>
       </Panel>
 
-      <Panel
-        title="Creator outreach summary"
-        sub={`Sent to ${report.emails[0]?.to ?? "the manager"}`}
-      >
-        <p className="mb-2 text-xs text-stone-500">
-          Subject:{" "}
-          <span className="font-medium text-stone-700">{report.subject}</span>
-        </p>
-        <pre className="overflow-x-auto rounded-xl bg-white/55 p-4 font-mono text-xs leading-6 text-stone-800 ring-1 ring-white/80">
-          {report.emails[0]?.body ?? report.lines.join("\n")}
-        </pre>
-      </Panel>
+      <SummaryCard
+        records={records}
+        to={report.emails[0]?.to ?? "manager"}
+        subject={report.subject}
+        sent={report.emails.length > 0}
+        when={null}
+        text={report.emails[0]?.body ?? report.lines.join("\n")}
+      />
     </div>
   );
 }

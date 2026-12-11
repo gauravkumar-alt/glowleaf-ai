@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SummaryCard } from "@/components/SummaryCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   budgetSummary,
@@ -405,40 +406,23 @@ export default async function OverviewPage() {
         </dl>
       </Card>
 
-      <Card
-        title="Creator outreach summary"
-        action={
-          report.emails.length ? (
-            <span className="rounded-full bg-leaf-50 px-2 py-0.5 text-xs font-medium text-leaf-800 ring-1 ring-inset ring-leaf-200">
-              {report.emails.every((e) => e.status === "SENT")
-                ? "Sent"
-                : "Sending"}
-            </span>
-          ) : (
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 ring-1 ring-inset ring-stone-200">
-              Waiting on {report.remaining.length} invitation
-              {report.remaining.length === 1 ? "" : "s"}
-            </span>
-          )
+      <SummaryCard
+        records={records}
+        remaining={report.remaining}
+        to={
+          report.emails.length
+            ? report.emails.map((e) => e.to).join(", ")
+            : campaign.managerEmails.join(", ")
         }
-      >
-        <p className="text-sm text-stone-600">
-          {report.emails.length
-            ? `Sent to ${report.emails.map((e) => e.to).join(", ")}${report.emails[0].sentAt ? ` · ${relativeTime(report.emails[0].sentAt, now)}` : ""}`
-            : `Sent to ${campaign.managerEmails.join(", ")} when every invitation is resolved`}
-        </p>
-        <pre className="mt-3 overflow-x-auto rounded-xl bg-white/55 p-4 font-mono text-xs leading-6 text-stone-800 ring-1 ring-white/80">
-          {report.lines.map((line, i) => {
-            const open = report.remaining.includes(records[i].inviteId);
-            return (
-              <span key={line} className={open ? "text-stone-400" : undefined}>
-                {line}
-                {"\n"}
-              </span>
-            );
-          })}
-        </pre>
-      </Card>
+        subject={report.subject}
+        sent={report.emails.length > 0}
+        when={
+          report.emails[0]?.sentAt
+            ? relativeTime(report.emails[0].sentAt, now)
+            : null
+        }
+        text={report.emails[0]?.body ?? report.lines.join("\n")}
+      />
 
       <Card
         title="Email delivery"
