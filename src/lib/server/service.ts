@@ -369,11 +369,14 @@ export class CampaignService {
   async emailActivity(limit = 60): Promise<EmailActivityItem[]> {
     const items: EmailActivityItem[] = [];
     const test = this.opts.testInbox?.toLowerCase();
-    for (const c of await this.repo.listCampaigns(MATCH_CAMPAIGNS)) {
-      if (c.startKey === "glowleaf-sample-data-v1") continue; // the preloaded sample was never emailed
-      const records = await this.repo.listRecords(c.id);
+    // The preloaded sample was never emailed. Load every campaign's data at once (not one by one).
+    const campaigns = (await this.repo.listCampaigns(MATCH_CAMPAIGNS)).filter((c) => c.startKey !== "glowleaf-sample-data-v1");
+    const loaded = await Promise.all(
+      campaigns.map(async (c) => ({ c, records: await this.repo.listRecords(c.id), outbox: await this.repo.listOutbox({ campaignId: c.id }) })),
+    );
+    for (const { c, records, outbox } of loaded) {
       const byInvite = new Map(records.map((r) => [r.inviteId, r]));
-      for (const o of await this.repo.listOutbox({ campaignId: c.id })) {
+      for (const o of outbox) {
         const r = byInvite.get(o.inviteId);
         const toManager = o.email.audience !== "CREATOR";
         items.push({
