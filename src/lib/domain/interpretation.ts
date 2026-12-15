@@ -54,11 +54,13 @@ export function normaliseInterpretation(raw: unknown): NormalisedInterpretation 
  * becomes UNCLEAR, so the engine asks for clarification instead of acting on an invented number.
  * Anything that isn't a well-formed object is passed through untouched (normalise handles it).
  */
-export function groundInterpretation(raw: unknown, replyText: string): unknown {
+export function groundInterpretation(raw: unknown, replyText: string, currentOffer?: number): unknown {
   if (!raw || typeof raw !== "object") return raw;
   const r = raw as Record<string, unknown>;
   const fee = r.requested_fee;
   if (typeof fee !== "number" || !Number.isFinite(fee) || feeAppearsIn(replyText, fee)) return raw;
+  // "Yes, count me in" accepts the fee we offered: the AI echoing that offer is not an invented number.
+  if (r.intent === "ACCEPT" && currentOffer !== undefined && Math.round(fee) === currentOffer) return { ...r, requested_fee: null };
   const feeDependent = r.intent === "ACCEPT" || r.intent === "COUNTEROFFER" || r.intent === "REJECT";
   return {
     ...r,

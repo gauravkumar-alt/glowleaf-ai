@@ -197,3 +197,14 @@ describe("keyword reader on tricky phrasing", () => {
     expect(r.requested_fee).toBe(fee);
   });
 });
+
+describe("plain acceptance of the offered fee", () => {
+  it("keeps ACCEPT when the AI echoes the current offer that the reply does not repeat", () => {
+    const g = normaliseInterpretation(groundInterpretation({ intent: "ACCEPT", requested_fee: 8000, reason: "agrees", confidence: 1 }, "yes count me in", 8000));
+    expect(g).toMatchObject({ intent: "ACCEPT", requested_fee: null });
+  });
+  it("still treats an ACCEPT with a different, unwritten fee as UNCLEAR", () => {
+    const g = normaliseInterpretation(groundInterpretation({ intent: "ACCEPT", requested_fee: 18000, reason: "yes", confidence: 0.99 }, "Yes, sounds good", 8000));
+    expect(g.intent).toBe("UNCLEAR");
+  });
+});

@@ -245,7 +245,7 @@ export class CampaignService {
       } else {
         try {
           // The AI's fee must actually appear in the creator's text; otherwise it is not trusted.
-          interpretation = groundInterpretation(await this.interpreter.interpret(body, record), body);
+          interpretation = groundInterpretation(await this.interpreter.interpret(body, record), body, record.currentOffer);
         } catch {
           interpretation = null; // AI failure → engine treats as UNCLEAR
         }
