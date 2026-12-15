@@ -14,9 +14,5 @@ export const GET = handle(async (req: Request) => {
   if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
     return fail(401, "UNAUTHORIZED", "Missing or wrong cron secret.");
   }
-  const svc = getService();
-  const inbox = await svc.pollInbox().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-  const followUps = await svc.runDueFollowUps();
-  const delivery = await svc.dispatchOutbox();
-  return json({ ok: true, inbox, followUps, delivery });
+  return json({ ok: true, ...(await getService().tick()) });
 });

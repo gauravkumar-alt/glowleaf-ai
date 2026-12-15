@@ -1,0 +1,13 @@
+# Runs the agent's due work every 5 minutes: new replies, the one reminder / NO_RESPONSE, waiting emails.
+# (Vercel's free plan only allows a daily cron.) The endpoint is idempotent, so no secret is needed.
+name: Agent tick
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --max-time 90 -X POST https://glowleaf-ai.vercel.app/api/tick

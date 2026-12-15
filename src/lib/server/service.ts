@@ -272,17 +272,32 @@ export class CampaignService {
 
   /** Fires NO_REPLY_TIMEOUT for every invitation whose wait period has passed. Safe to call repeatedly (e.g. cron). */
   async runDueFollowUps(campaignId?: string): Promise<{ processed: string[] }> {
-    const campaign = campaignId ? await this.repo.getCampaign(campaignId) : await this.repo.getLatestCampaign();
-    if (!campaign) return { processed: [] };
+    // One campaign if asked, otherwise every campaign that is still running (not just the newest).
+    const campaigns = campaignId
+      ? [await this.repo.getCampaign(campaignId)].filter((c): c is StoredCampaign => c !== null)
+      : (await this.repo.listCampaigns(MATCH_CAMPAIGNS)).filter((c) => c.status === "ACTIVE");
     const now = this.now();
     const processed: string[] = [];
-    for (const r of await this.repo.listRecords(campaign.id)) {
-      if (isFollowUpDue(r, now, this.opts.followUpWaitMs)) {
-        await this.handleTimeout(campaign.id, r.inviteId);
-        processed.push(r.inviteId);
+    for (const campaign of campaigns) {
+      for (const r of await this.repo.listRecords(campaign.id)) {
+        if (isFollowUpDue(r, now, this.opts.followUpWaitMs)) {
+          await this.handleTimeout(campaign.id, r.inviteId);
+          processed.push(r.inviteId);
+        }
       }
     }
     return { processed };
+  }
+
+  /**
+   * Everything time-based in one safe call: read new replies, send due reminders / mark NO_RESPONSE,
+   * deliver waiting emails. Idempotent: calling it early or twice never sends anything that is not due.
+   */
+  async tick() {
+    const inbox = await this.pollInbox().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+    const followUps = await this.runDueFollowUps();
+    const delivery = await this.dispatchOutbox();
+    return { inbox, followUps, delivery };
   }
 
   /** Simulation: plays a scripted creator action against one invitation. */

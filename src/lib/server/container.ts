@@ -21,7 +21,7 @@ export function getService(): CampaignService {
 
   const config = loadConfig();
   const repo = makeRepository(config.storage.mode);
-  const hours = Number(process.env.FOLLOW_UP_HOURS ?? 72);
+  const followUpWaitMs = followUpWait(process.env);
 
   // Live AI reader (Gemini or Claude) with the keyword reader as automatic backup.
   const primary: ReplyInterpreter | null =
@@ -54,7 +54,7 @@ export function getService(): CampaignService {
     inbox,
     brandEmail: config.email.from ? bareAddress(config.email.from) : "partnerships@glowleaf.example.com",
     testInbox: live ? (config.email.redirectTo ?? undefined) : undefined,
-    followUpWaitMs: (Number.isFinite(hours) && hours > 0 ? hours : 72) * 3_600_000,
+    followUpWaitMs,
     allowInjectedInterpretation: config.forceSimulation,
   });
   return g[KEY];
@@ -77,4 +77,28 @@ export function getInbox(): ResendInbox | undefined {
 
 export function isSimulation() {
   return loadConfig().forceSimulation;
+}
+
+/**
+ * How long to wait for a reply before the one reminder (and again before NO_RESPONSE).
+ * FOLLOW_UP_MINUTES wins, then FOLLOW_UP_HOURS; the default is 10 minutes so a campaign finishes
+ * within a short live test. Set FOLLOW_UP_HOURS=72 for a real three-day wait.
+ */
+export function followUpWait(env: Record<string, string | undefined>): number {
+  const minutes = Number(env.FOLLOW_UP_MINUTES);
+  if (env.FOLLOW_UP_MINUTES && Number.isFinite(minutes) && minutes > 0) return minutes * 60_000;
+  const hours = Number(env.FOLLOW_UP_HOURS);
+  if (env.FOLLOW_UP_HOURS && Number.isFinite(hours) && hours > 0) return hours * 3_600_000;
+  return 10 * 60_000;
+}
+
+let lastKick = 0;
+/** Runs due work in the background at most once a minute per server instance (called when pages are opened). */
+export async function kickDueWork(): Promise<void> {
+  const now = Date.now();
+  if (now - lastKick < 60_000) return;
+  lastKick = now;
+  await getService()
+    .tick()
+    .catch(() => undefined);
 }
