@@ -19,7 +19,8 @@ describe("email activity", () => {
     if (!s.ok) throw new Error("not started");
     await svc.simulate(s.campaign.id, "INV-001", "ACCEPT");
 
-    const feed = await svc.emailActivity();
+    const { emails: feed, totals } = await svc.emailActivity();
+    expect(totals).toEqual({ sent: feed.filter((e) => e.status === "SENT").length, received: 1, failed: 0 });
     const offers = feed.filter((e) => e.kind === "INITIAL_OFFER");
     expect(offers).toHaveLength(12);
     expect(offers.every((e) => e.status === "SENT" && e.to.endsWith("@example.com"))).toBe(true);

@@ -366,7 +366,7 @@ export class CampaignService {
    * Every email the agent sent or received across recent campaigns, newest first:
    * when, what kind, who it was for, and whether it went out. Powers the Email activity page and pop-ups.
    */
-  async emailActivity(limit = 60): Promise<EmailActivityItem[]> {
+  async emailActivity(limit = 60): Promise<{ emails: EmailActivityItem[]; totals: { sent: number; received: number; failed: number } }> {
     const items: EmailActivityItem[] = [];
     const test = this.opts.testInbox?.toLowerCase();
     // The preloaded sample was never emailed. Load every campaign's data at once (not one by one).
@@ -417,7 +417,12 @@ export class CampaignService {
         }
       }
     }
-    return items.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0)).slice(0, limit);
+    const totals = {
+      sent: items.filter((e) => e.status === "SENT").length,
+      received: items.filter((e) => e.status === "RECEIVED").length,
+      failed: items.filter((e) => e.status === "FAILED").length,
+    };
+    return { emails: items.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0)).slice(0, limit), totals };
   }
 
   async reset() {

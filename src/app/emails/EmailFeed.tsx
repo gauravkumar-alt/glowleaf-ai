@@ -31,8 +31,11 @@ function Status({ e }: { e: EmailActivity }) {
   return <span className="text-xs font-medium text-rose-700">{FAILURE_LABEL[e.failure ?? "ERROR"] ?? "Failed"}</span>;
 }
 
-export function EmailFeed({ initial }: { initial: EmailActivity[] }) {
+type Totals = { sent: number; received: number; failed: number };
+
+export function EmailFeed({ initial, initialTotals }: { initial: EmailActivity[]; initialTotals: Totals }) {
   const [emails, setEmails] = useState(initial);
+  const [totals, setTotals] = useState(initialTotals);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -40,7 +43,11 @@ export function EmailFeed({ initial }: { initial: EmailActivity[] }) {
       setNow(Date.now());
       try {
         const res = await fetch("/api/emails", { cache: "no-store" });
-        if (res.ok) setEmails((await res.json()).emails);
+        if (res.ok) {
+          const data = await res.json();
+          setEmails(data.emails);
+          if (data.totals) setTotals(data.totals);
+        }
       } catch {
         /* keep the last list */
       }
@@ -48,9 +55,11 @@ export function EmailFeed({ initial }: { initial: EmailActivity[] }) {
     return () => clearInterval(t);
   }, []);
 
-  const sent = emails.filter((e) => e.status === "SENT").length;
-  const received = emails.filter((e) => e.status === "RECEIVED").length;
-  const failed = emails.filter((e) => e.status === "FAILED").length;
+  const { sent, received, failed } = totals ?? {
+    sent: emails.filter((e) => e.status === "SENT").length,
+    received: emails.filter((e) => e.status === "RECEIVED").length,
+    failed: emails.filter((e) => e.status === "FAILED").length,
+  };
 
   return (
     <div className="space-y-4">
