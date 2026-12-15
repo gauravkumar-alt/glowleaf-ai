@@ -367,6 +367,7 @@ export class CampaignService {
     const items: EmailActivityItem[] = [];
     const test = this.opts.testInbox?.toLowerCase();
     for (const c of await this.repo.listCampaigns(MATCH_CAMPAIGNS)) {
+      if (c.startKey === "glowleaf-sample-data-v1") continue; // the preloaded sample was never emailed
       const records = await this.repo.listRecords(c.id);
       const byInvite = new Map(records.map((r) => [r.inviteId, r]));
       for (const o of await this.repo.listOutbox({ campaignId: c.id })) {
