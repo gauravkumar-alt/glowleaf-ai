@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Conversation } from "@/components/Conversation";
 import { EscalationDecisionForm } from "@/components/EscalationDecisionForm";
-import { StatusBadge } from "@/components/StatusBadge";
+import { StatusBadge, STATUS_LABEL } from "@/components/StatusBadge";
 import { highestAsk, RULE_LABELS } from "@/lib/domain/dashboard";
 import type { InvitationRecord } from "@/lib/domain/types";
 import { dateTime, inr, activityText } from "@/lib/format";
@@ -297,6 +297,8 @@ export default async function InvitationPage({
 
           <Panel title="Negotiation">
             <dl>
+              <Row label="Initial offer">{inr(r.initialOffer)}</Row>
+              <Row label="Negotiated fee">{inr(r.negotiatedFee)}</Row>
               <Row label="Emails to creator">{r.emailsSent} of 5 max</Row>
               {!isTerminal(r.status) && (
                 <>
@@ -312,6 +314,22 @@ export default async function InvitationPage({
                 </>
               )}
             </dl>
+          </Panel>
+          <Panel title="Status history">
+            <ol className="relative space-y-3 border-l border-stone-200 pl-4">
+              {r.statusHistory.map((h, i) => (
+                <li key={i} className="relative text-sm">
+                  <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-leaf-400 ring-4 ring-white" />
+                  <p className="text-stone-900">
+                    {h.from ? `${STATUS_LABEL[h.from]} → ` : ""}
+                    <span className="font-medium">{STATUS_LABEL[h.to]}</span>
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    {activityText(h.note)} · {dateTime(h.at)}
+                  </p>
+                </li>
+              ))}
+            </ol>
           </Panel>
         </aside>
       </div>
