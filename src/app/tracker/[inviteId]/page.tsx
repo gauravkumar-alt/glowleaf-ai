@@ -119,11 +119,14 @@ function FeeScale({ r }: { r: InvitationRecord }) {
 
 export default async function InvitationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ inviteId: string }>;
+  searchParams: Promise<{ campaign?: string }>;
 }) {
   const { inviteId } = await params;
-  const view = await getService().getCampaignView();
+  const { campaign: campaignId } = await searchParams;
+  const view = await getService().getCampaignView(typeof campaignId === "string" && campaignId ? campaignId : undefined);
   const r = view?.records.find(
     (x) => x.inviteId === decodeURIComponent(inviteId),
   );

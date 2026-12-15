@@ -21,6 +21,11 @@ const NAV = [
     label: "Campaign tracker",
     icon: "M4 6h16M4 12h16M4 18h10",
   },
+  {
+    href: "/emails",
+    label: "Email activity",
+    icon: "M4 6h16v12H4zM4 7l8 6 8-6",
+  },
   { href: "/simulator", label: "Simulator", icon: "M5 4l14 8-14 8V4z" },
   {
     href: "/sample",

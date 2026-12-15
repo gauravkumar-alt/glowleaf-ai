@@ -1,4 +1,5 @@
 import type { AppConfig } from "@/lib/config";
+import { EmailToasts } from "./EmailToasts";
 import { NavLinks } from "./NavLinks";
 import { Ambient } from "./motion/Ambient";
 import { PageReveal } from "./motion/PageReveal";
@@ -112,6 +113,7 @@ export function AppShell({
         <main className="mx-auto max-w-6xl px-4 py-8 md:px-8">
           <PageReveal>{children}</PageReveal>
         </main>
+        <EmailToasts />
       </div>
     </div>
   );

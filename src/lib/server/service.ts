@@ -73,6 +73,25 @@ export interface CampaignView {
   stats: CampaignStats;
 }
 
+export interface EmailActivityItem {
+  id: string;
+  at: string;
+  direction: "OUTBOUND" | "INBOUND";
+  kind: string;
+  /** Recipient (outbound) or sender (inbound). */
+  to: string;
+  toName: string;
+  subject: string;
+  inviteId: string;
+  campaignId: string;
+  campaign: string;
+  status: "SENT" | "SENDING" | "FAILED" | "RECEIVED";
+  failure: string | null;
+  /** Sent to the test inbox instead of `to` (EMAIL_REDIRECT_TO). */
+  viaTestInbox: boolean;
+  intent?: string | null;
+}
+
 export interface CampaignReport {
   campaignId: string;
   complete: boolean;
@@ -338,6 +357,60 @@ export class CampaignService {
 
   async listOutbox(campaignId?: string) {
     return this.repo.listOutbox(campaignId ? { campaignId } : {});
+  }
+
+  /**
+   * Every email the agent sent or received across recent campaigns, newest first:
+   * when, what kind, who it was for, and whether it went out. Powers the Email activity page and pop-ups.
+   */
+  async emailActivity(limit = 60): Promise<EmailActivityItem[]> {
+    const items: EmailActivityItem[] = [];
+    const test = this.opts.testInbox?.toLowerCase();
+    for (const c of await this.repo.listCampaigns(MATCH_CAMPAIGNS)) {
+      const records = await this.repo.listRecords(c.id);
+      const byInvite = new Map(records.map((r) => [r.inviteId, r]));
+      for (const o of await this.repo.listOutbox({ campaignId: c.id })) {
+        const r = byInvite.get(o.inviteId);
+        const toManager = o.email.audience !== "CREATOR";
+        items.push({
+          id: `out:${o.key}`,
+          at: o.sentAt ?? o.createdAt,
+          direction: "OUTBOUND",
+          kind: o.email.kind,
+          to: o.email.to,
+          toName: toManager ? "Brand manager" : (r?.creator.name ?? o.email.to),
+          subject: o.email.subject,
+          inviteId: o.inviteId,
+          campaignId: c.id,
+          campaign: c.name,
+          status: o.status === "SENT" ? "SENT" : o.status === "FAILED" ? "FAILED" : "SENDING",
+          failure: o.status === "FAILED" ? (o.failureKind ?? "ERROR") : null,
+          viaTestInbox: Boolean(test) && o.status === "SENT" && o.email.to.toLowerCase() !== test,
+        });
+      }
+      for (const r of records) {
+        for (const m of r.messages) {
+          if (m.direction !== "INBOUND") continue;
+          items.push({
+            id: `in:${c.id}:${m.id}`,
+            at: m.sentAt,
+            direction: "INBOUND",
+            kind: m.kind,
+            to: m.from,
+            toName: r.creator.name,
+            subject: m.subject,
+            inviteId: r.inviteId,
+            campaignId: c.id,
+            campaign: c.name,
+            status: "RECEIVED",
+            failure: null,
+            viaTestInbox: false,
+            intent: m.interpretation?.intent ?? null,
+          });
+        }
+      }
+    }
+    return items.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0)).slice(0, limit);
   }
 
   async reset() {
