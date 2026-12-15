@@ -304,6 +304,9 @@ export class CampaignService {
           processed.push(r.inviteId);
         }
       }
+      // Safety net: if an earlier run stopped between "last invitation final" and "summary queued",
+      // queue the summary now (it is deduplicated, so this never sends it twice).
+      await this.queueSummaryIfComplete(campaign.id);
     }
     return { processed };
   }

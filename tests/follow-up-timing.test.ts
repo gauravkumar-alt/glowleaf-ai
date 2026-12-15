@@ -45,3 +45,31 @@ describe("tick", () => {
     }
   });
 });
+
+describe("summary safety net", () => {
+  it("a tick queues the missing summary for a finished campaign that never got one, exactly once", async () => {
+    let t = Date.parse("2026-12-15T06:00:00Z");
+    const repo = new MemoryRepository();
+    const mailer = new SimulatedMailer();
+    const svc = new CampaignService(repo, mailer, new SimulatedInterpreter(), {
+      brandEmail: "b@example.com",
+      followUpWaitMs: 600_000,
+      allowInjectedInterpretation: false,
+      now: () => new Date((t += 1000)).toISOString(),
+    });
+    const s = await svc.startCampaign(buildWorkbookBytes(mesaSampleSheets()), "x");
+    if (!s.ok) throw new Error("not started");
+    // Simulate a crash after the last invitation became final but before the summary was queued.
+    for (const r of await repo.listRecords(s.campaign.id)) {
+      await repo.saveRecord({ ...r, status: "NO_RESPONSE" }, r.version, []);
+    }
+    expect((await svc.getReport(s.campaign.id))!.emails).toHaveLength(0);
+
+    await svc.tick();
+    await svc.tick();
+    const report = (await svc.getReport(s.campaign.id))!;
+    expect(report.emails).toHaveLength(1);
+    expect(report.emails[0].status).toBe("SENT");
+    expect((await repo.getCampaign(s.campaign.id))!.status).toBe("COMPLETED");
+  });
+});
